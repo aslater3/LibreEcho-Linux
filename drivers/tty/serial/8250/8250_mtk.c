@@ -451,15 +451,18 @@ static int __maybe_unused mtk8250_runtime_resume(struct device *dev)
 	return 0;
 }
 
+/*
+ * No serial8250_do_pm(): autoconfig types every MediaTek UART as ST16650V2, so
+ * that helper would put the port into 16650 sleep mode (IER bit 4) on
+ * power-down. Data arriving in that state wedges the transmitter until the SoC
+ * is reset, so this applies to every SoC the driver supports, not one board.
+ */
 static void
 mtk8250_do_pm(struct uart_port *port, unsigned int state, unsigned int old)
 {
 	if (!state)
 		pm_runtime_get_sync(port->dev);
-
-	serial8250_do_pm(port, state, old);
-
-	if (state)
+	else
 		pm_runtime_put_sync_suspend(port->dev);
 }
 
@@ -520,7 +523,7 @@ static int mtk8250_probe(struct platform_device *pdev)
 	struct uart_8250_port uart = {};
 	struct mtk8250_data *data;
 	struct resource *regs;
-	int irq, err;
+	int irq, err, line;
 
 	irq = platform_get_irq(pdev, 0);
 	if (irq < 0)
@@ -568,6 +571,14 @@ static int mtk8250_probe(struct platform_device *pdev)
 	if (data->dma)
 		uart.dma = data->dma;
 #endif
+
+	/*
+	 * Number the port from its "serialN" alias so the ttyS number matches
+	 * the board wiring instead of the platform-device probe order.
+	 */
+	line = of_alias_get_id(pdev->dev.of_node, "serial");
+	if (line >= 0)
+		uart.port.line = line;
 
 	/* Disable Rate Fix function */
 	writel(0x0, uart.port.membase +
