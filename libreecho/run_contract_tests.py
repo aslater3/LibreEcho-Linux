@@ -43,6 +43,7 @@ TESTS = (
     "drivers/misc/mediatek/mt8163-connectivity/test_wext_cfg80211_fallback.py",
     "drivers/misc/mediatek/mt8163-connectivity/test_wifi_state_reporting_contract.py",
     "drivers/misc/mediatek/mt8163-connectivity/test_wlan_rx_reorder_timeout_contract.py",
+    "tools/mt8163_consys_build_contract_test.py",
     "tools/libreecho_aic32x4_regcache_contract_test.py",
     "tools/libreecho_aic32x4_biquad_cache_contract_test.py",
     "tools/libreecho_mt7668_import_contract_test.py",
@@ -51,7 +52,6 @@ TESTS = (
     "tools/libreecho_lidar_card_contract_test.py",
     "tools/libreecho_lidar_dts_contract_test.py",
     "tools/libreecho_musb_isoc_pio_contract_test.py",
-    "tools/mt8163_consys_build_contract_test.py",
     "tools/libreecho_iio_kconfig_contract_test.py",
 )
 
