@@ -77,6 +77,8 @@ jobs:
       arm32_build_matrix: ${{ steps.targets.outputs.arm32_build_matrix }}
       arm64_build_matrix: ${{ steps.targets.outputs.arm64_build_matrix }}
       publish_matrix: ${{ steps.targets.outputs.publish_matrix }}
+      arm32_publish_matrix: ${{ steps.targets.outputs.arm32_publish_matrix }}
+      arm64_publish_matrix: ${{ steps.targets.outputs.arm64_publish_matrix }}
     steps:
       - name: Check out Linux source
         uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
@@ -223,10 +225,10 @@ jobs:
 
   target_artifacts:
     name: Publish kernel artifacts (${{ matrix.target }})
-    needs: [target_table, arm32_kernel, arm64_kernel]
+    needs: [target_table, arm32_kernel]
     strategy:
       fail-fast: false
-      matrix: ${{ fromJSON(needs.target_table.outputs.publish_matrix) }}
+      matrix: ${{ fromJSON(needs.target_table.outputs.arm32_publish_matrix) }}
     runs-on: ubuntu-24.04
     env:
       KERNEL_ARCH: ${{ matrix.arch }}
@@ -297,3 +299,64 @@ jobs:
             ${{ runner.temp }}/kernel-artifacts/arch/${{ matrix.arch }}/boot/dts/${{ matrix.dtb }}
             ${{ runner.temp }}/kernel-artifacts/System.map
             ${{ runner.temp }}/kernel-artifacts/.config
+
+  arm64_target_artifacts:
+    name: Publish ARM64 kernel artifacts (${{ matrix.target }})
+    needs: [target_table, arm64_kernel]
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJSON(needs.target_table.outputs.arm64_publish_matrix) }}
+    runs-on: ubuntu-24.04
+    env:
+      KERNEL_ARCH: ${{ matrix.arch }}
+      KERNEL_DTB: ${{ matrix.dtb }}
+      KERNEL_IMAGE: ${{ matrix.image }}
+    steps:
+      - name: Download this target's canonical build
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: libreecho-linux-arm64-${{ github.sha }}-${{ matrix.build_target }}
+          path: ${{ runner.temp }}/kernel-artifacts
+
+      - name: Require complete build outputs
+        shell: bash
+        run: |
+          set -euo pipefail
+          out="$RUNNER_TEMP/kernel-artifacts"
+          test -s "$out/arch/$KERNEL_ARCH/boot/$KERNEL_IMAGE"
+          test -s "$out/arch/$KERNEL_ARCH/boot/dts/$KERNEL_DTB"
+          test -s "$out/System.map"
+          test -s "$out/.config"
+
+      - name: Upload target kernel image
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
+        with:
+          name: libreecho-kernel-${{ matrix.target }}-${{ matrix.image }}
+          if-no-files-found: error
+          retention-days: 14
+          path: ${{ runner.temp }}/kernel-artifacts/arch/${{ matrix.arch }}/boot/${{ matrix.image }}
+
+      - name: Upload target DTB
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
+        with:
+          name: libreecho-kernel-${{ matrix.target }}-dtb
+          if-no-files-found: error
+          retention-days: 14
+          path: ${{ runner.temp }}/kernel-artifacts/arch/${{ matrix.arch }}/boot/dts/${{ matrix.dtb }}
+
+      - name: Upload target symbol map
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
+        with:
+          name: libreecho-kernel-${{ matrix.target }}-System.map
+          if-no-files-found: error
+          retention-days: 14
+          path: ${{ runner.temp }}/kernel-artifacts/System.map
+
+      - name: Upload target resolved configuration
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
+        with:
+          name: libreecho-kernel-${{ matrix.target }}-config
+          if-no-files-found: error
+          include-hidden-files: true
+          retention-days: 14
+          path: ${{ runner.temp }}/kernel-artifacts/.config

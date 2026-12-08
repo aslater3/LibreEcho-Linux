@@ -70,6 +70,8 @@ def plan_matrices(targets):
         "arm32_build": {"include": builds["arm"]},
         "arm64_build": {"include": builds["arm64"]},
         "publish": {"include": publish},
+        "arm32_publish": {"include": [entry for entry in publish if entry["arch"] == "arm"]},
+        "arm64_publish": {"include": [entry for entry in publish if entry["arch"] == "arm64"]},
     }
 
 

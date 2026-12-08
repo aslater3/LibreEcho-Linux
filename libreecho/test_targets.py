@@ -110,6 +110,11 @@ class TargetTests(unittest.TestCase):
             {"target": target, "build_target": "radar_puffin", **settings}
             for target, settings in PARITY.items()] +
             [{"target": "lidar", "build_target": "lidar", **LIDAR}])
+        self.assertEqual(matrices["arm32_publish"]["include"], [
+            {"target": target, "build_target": "radar_puffin", **settings}
+            for target, settings in PARITY.items()])
+        self.assertEqual(matrices["arm64_publish"]["include"], [
+            {"target": "lidar", "build_target": "lidar", **LIDAR}])
 
     def test_lidar_arm64_tuple_gets_its_own_lane(self):
         result = self.run_table(ALL)
@@ -156,9 +161,15 @@ class TargetTests(unittest.TestCase):
         self.assertIn("arm64_build_matrix", arm64)
         self.assertNotIn("arm64_build_matrix", arm32)
         self.assertNotIn("arm32_build_matrix", arm64)
+        self.assertIn("arm64_target_artifacts", jobs)
         artifacts = "\n".join(jobs["target_artifacts"])
         self.assertIn("arm32_kernel", artifacts)
-        self.assertIn("arm64_kernel", artifacts)
+        self.assertIn("arm32_publish_matrix", artifacts)
+        self.assertNotIn("arm64_kernel", artifacts)
+        arm64_artifacts = "\n".join(jobs["arm64_target_artifacts"])
+        self.assertIn("arm64_kernel", arm64_artifacts)
+        self.assertIn("arm64_publish_matrix", arm64_artifacts)
+        self.assertNotIn("arm32_kernel", arm64_artifacts)
 
     def test_missing_defconfig_fails(self):
         self.config.unlink()

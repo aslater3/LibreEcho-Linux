@@ -99,22 +99,11 @@ static int lidar_amp_event(struct snd_soc_dapm_widget *w,
  *
  * The speaker is a two-way system: the left DAC channel drives the woofer
  * and the right one the tweeter, through a crossover in the DAC's biquads.
- * Both channels then play the mono mix of the stream. These are the
- * coefficients Amazon's firmware loads for its speaker path: a low-pass with
- * inverted polarity for the woofer (-3.5 dB at 1 kHz) and a fourth order
- * high-pass for the tweeter (-3.4 dB at 3 kHz). Without them the tweeter
- * would get the full band, bass included. The jack gets plain stereo.
+ * Both channels then play the mono mix of the stream. Until clean-room or
+ * runtime-loaded crossover coefficients are added before hardware acceptance,
+ * keep flat pass-through biquads on both routes so no vendor-extracted table is
+ * shipped in the kernel.
  */
-static const u8 lidar_speaker_biquads[AIC32X4_BIQUAD_BYTES] = {
-	/* left: woofer low-pass, polarity inverted, pass-through */
-	0x00, 0x74, 0x50, 0x00, 0x74, 0x50, 0x00, 0x74, 0x50, 0x74, 0xc4, 0xcc, 0x94, 0xa5, 0x24,
-	0x80, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
-	0x7f, 0xff, 0xff, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
-	/* right: tweeter high-pass, twice, pass-through */
-	0x65, 0x86, 0x3b, 0x9a, 0x79, 0xc5, 0x65, 0x86, 0x3b, 0x62, 0xc1, 0xc9, 0xaf, 0x6a, 0xa2,
-	0x65, 0x86, 0x3b, 0x9a, 0x79, 0xc5, 0x65, 0x86, 0x3b, 0x62, 0xc1, 0xc9, 0xaf, 0x6a, 0xa2,
-	0x7f, 0xff, 0xff, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
-};
 
 /* Three pass-through biquads (N0 = 1.0) per channel */
 static void lidar_flat_biquads(u8 *c)
@@ -165,12 +154,11 @@ static int lidar_apply_route(struct snd_soc_card *card, unsigned int route)
 
 	/* Takes effect now if the DACs are off, else at their next power-up */
 	lidar_flat_biquads(flat);
-	ret = lidar_dac_ctl(card, "DAC Biquad Coefficients",
-			    speaker ? lidar_speaker_biquads : flat, 0);
+	ret = lidar_dac_ctl(card, "DAC Biquad Coefficients", flat, 0);
 	if (!ret)
 		ret = lidar_dac_ctl(card, "DAC Mono Mix Switch", NULL, speaker);
 	if (ret) {
-		/* Never drive the tweeter without its high-pass */
+		/* Do not enable the speaker if DAC filter setup fails */
 		dev_err(card->dev, "cannot set the DAC filters: %d\n", ret);
 		if (speaker)
 			return ret;
