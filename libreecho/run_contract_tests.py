@@ -46,6 +46,7 @@ TESTS = (
     "tools/mt8163_consys_build_contract_test.py",
     "tools/libreecho_aic32x4_regcache_contract_test.py",
     "tools/libreecho_aic32x4_biquad_cache_contract_test.py",
+    "tools/libreecho_iio_kconfig_contract_test.py",
 )
 
 
