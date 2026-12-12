@@ -84,6 +84,9 @@ struct aic32x4_priv {
 	bool mono_left;
 	/* Replay the DAC biquad shadow on DAC power-up (Lidar crossover) */
 	bool dac_biquad_replay;
+	/* Shadow is desired state, not proof that coefficient RAM was written. */
+	bool dac_biquads_applied;
+	bool dac_mix_applied;
 	/* Channels of the current playback stream */
 	unsigned int dac_channels;
 #endif
@@ -97,25 +100,34 @@ struct aic32x4_priv {
  * the stored coefficients are written right away if both DACs are off, and
  * again whenever a DAC powers up from that state.
  */
-static bool aic32x4_dacs_off(struct snd_soc_component *component)
+static int aic32x4_dacs_off(struct snd_soc_component *component)
 {
-	return !(snd_soc_component_read(component, AIC32X4_DACSETUP) &
-		 (BIT(7) | BIT(6)));
+	int ret = snd_soc_component_read(component, AIC32X4_DACSETUP);
+
+	if (ret < 0)
+		return ret;
+	return !(ret & (BIT(7) | BIT(6)));
 }
 
-static void aic32x4_write_biquads(struct snd_soc_component *component)
+static int aic32x4_write_biquads(struct snd_soc_component *component)
 {
 	struct aic32x4_priv *aic32x4 = snd_soc_component_get_drvdata(component);
 	const u8 *c = aic32x4->dac_biquads;
-	int ch, i, b;
+	int ch, i, b, ret;
 
+	aic32x4->dac_biquads_applied = false;
 	for (ch = 0; ch < 2; ch++) {
 		unsigned int base = ch ? AIC32X4_RDAC_BIQUAD_A : AIC32X4_LDAC_BIQUAD_A;
 
 		for (i = 0; i < AIC32X4_BIQUAD_COEFS; i++)
-			for (b = 0; b < 3; b++)
-				snd_soc_component_write(component, base + 4 * i + b, *c++);
+			for (b = 0; b < 3; b++) {
+				ret = snd_soc_component_write(component, base + 4 * i + b, *c++);
+				if (ret < 0)
+					return ret;
+			}
 	}
+	aic32x4->dac_biquads_applied = true;
+	return 0;
 }
 
 /*
@@ -134,9 +146,17 @@ static int aic32x4_dac_event(struct snd_soc_dapm_widget *w,
 	 * shadow at its pass-through defaults, so replaying it here would
 	 * overwrite their crossover on every DAC power-up.
 	 */
-	if (event == SND_SOC_DAPM_PRE_PMU && aic32x4->dac_biquad_replay &&
-	    aic32x4_dacs_off(component))
-		aic32x4_write_biquads(component);
+	if (event == SND_SOC_DAPM_PRE_PMU && aic32x4->dac_biquad_replay) {
+		int ret = aic32x4_dacs_off(component);
+
+		/* Never retain a previous success across a failed replay/read. */
+		if (ret < 0) {
+			aic32x4->dac_biquads_applied = false;
+			return ret;
+		}
+		if (ret)
+			return aic32x4_write_biquads(component);
+	}
 
 	return 0;
 }
@@ -159,21 +179,26 @@ static int aic32x4_biquads_put(struct snd_kcontrol *kcontrol,
 	struct snd_soc_component *component = snd_kcontrol_chip(kcontrol);
 	struct snd_soc_dapm_context *dapm = snd_soc_component_to_dapm(component);
 	struct aic32x4_priv *aic32x4 = snd_soc_component_get_drvdata(component);
-	int changed = 0;
+	int changed, ret = 0;
 
 	/* Serialised with DAPM, which powers the DACs and replays the RAM */
 	snd_soc_dapm_mutex_lock(dapm);
-	if (memcmp(aic32x4->dac_biquads, ucontrol->value.bytes.data,
-		   AIC32X4_BIQUAD_BYTES)) {
+	changed = memcmp(aic32x4->dac_biquads, ucontrol->value.bytes.data,
+			 AIC32X4_BIQUAD_BYTES) != 0;
+	if (changed) {
 		memcpy(aic32x4->dac_biquads, ucontrol->value.bytes.data,
 		       AIC32X4_BIQUAD_BYTES);
-		if (aic32x4_dacs_off(component))
-			aic32x4_write_biquads(component);
-		changed = 1;
+		aic32x4->dac_biquads_applied = false;
+	}
+	if (!aic32x4->dac_biquads_applied) {
+		ret = aic32x4_dacs_off(component);
+		if (ret > 0)
+			ret = aic32x4_write_biquads(component);
+		/* Powered DACs defer the write, but are not safe for the speaker. */
 	}
 	snd_soc_dapm_mutex_unlock(dapm);
 
-	return changed;
+	return ret < 0 ? ret : changed;
 }
 
 static unsigned int aic32x4_dac_chan(struct aic32x4_priv *aic32x4)
@@ -206,18 +231,45 @@ static int aic32x4_dac_mix_put(struct snd_kcontrol *kcontrol,
 {
 	struct snd_soc_component *component = snd_kcontrol_chip(kcontrol);
 	struct aic32x4_priv *aic32x4 = snd_soc_component_get_drvdata(component);
+	struct snd_soc_dapm_context *dapm = snd_soc_component_to_dapm(component);
 	bool mix = ucontrol->value.integer.value[0];
+	bool old_mix;
+	int ret;
 
-	if (mix == aic32x4->dac_mix)
-		return 0;
+	snd_soc_dapm_mutex_lock(dapm);
+	if (mix == aic32x4->dac_mix && aic32x4->dac_mix_applied) {
+		ret = 0;
+		goto out;
+	}
 
+	old_mix = aic32x4->dac_mix;
 	aic32x4->dac_mix = mix;
-	snd_soc_component_update_bits(component, AIC32X4_DACSETUP,
-				      AIC32X4_DAC_CHAN_MASK,
-				      aic32x4_dac_chan(aic32x4));
-
-	return 1;
+	aic32x4->dac_mix_applied = false;
+	/* Force the bus write: a previous failed write may be in regcache. */
+	ret = regmap_write_bits(aic32x4->regmap, AIC32X4_DACSETUP,
+				AIC32X4_DAC_CHAN_MASK,
+				aic32x4_dac_chan(aic32x4));
+	if (ret < 0) {
+		aic32x4->dac_mix = old_mix;
+	} else {
+		aic32x4->dac_mix_applied = true;
+		ret = 1;
+	}
+ out:
+	snd_soc_dapm_mutex_unlock(dapm);
+	return ret;
 }
+
+/* Called from the machine's DAPM event with the card DAPM mutex held. */
+bool aic32x4_biquads_ready(struct snd_soc_component *component, const u8 *expected)
+{
+	struct aic32x4_priv *aic32x4 = snd_soc_component_get_drvdata(component);
+
+	return aic32x4->dac_biquad_replay && aic32x4->dac_biquads_applied &&
+		aic32x4->dac_mix_applied && aic32x4->dac_mix &&
+		!memcmp(aic32x4->dac_biquads, expected, AIC32X4_BIQUAD_BYTES);
+}
+EXPORT_SYMBOL_GPL(aic32x4_biquads_ready);
 #endif
 
 #define AIC32X4_GAIN_APPLIED		AIC32X4_REG(1, 63)
