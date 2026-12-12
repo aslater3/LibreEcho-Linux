@@ -17,6 +17,7 @@ TESTS = (
     "libreecho/test_targets.py",
     "libreecho/test_next_lts_canary.py",
     "libreecho/test_radar_aic32x4_reset_polarity.py",
+    "libreecho/test_mt6323_led_probe.py",
     "libreecho/test_mt8163_clk_gate_tables.py",
     "libreecho/test_boot_watchdog_deadline.py",
     "drivers/usb/musb/test_mt8163_console_diag_contract.py",
