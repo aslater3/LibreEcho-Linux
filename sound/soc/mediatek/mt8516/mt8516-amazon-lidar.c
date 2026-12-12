@@ -99,11 +99,24 @@ static int lidar_amp_event(struct snd_soc_dapm_widget *w,
  *
  * The speaker is a two-way system: the left DAC channel drives the woofer
  * and the right one the tweeter, through a crossover in the DAC's biquads.
- * Both channels then play the mono mix of the stream. Until clean-room or
- * runtime-loaded crossover coefficients are added before hardware acceptance,
- * keep flat pass-through biquads on both routes so no vendor-extracted table is
- * shipped in the kernel.
+ * Both channels then play the mono mix of the stream. Without the crossover
+ * the tweeter gets the full band, bass included. The jack gets plain stereo.
+ *
+ * The coefficients are generated from the crossover's design parameters by
+ * tools/libreecho_lidar_crossover.py (a 950 Hz second order Butterworth
+ * low-pass with inverted polarity for the woofer, a 2500 Hz fourth order
+ * Linkwitz-Riley high-pass for the tweeter); regenerate them there.
  */
+static const u8 lidar_speaker_biquads[AIC32X4_BIQUAD_BYTES] = {
+	/* left: woofer low-pass, polarity inverted, then pass-through */
+	0xff, 0x8b, 0xaf, 0xff, 0x8b, 0xaf, 0xff, 0x8b, 0xaf, 0x74, 0xc5, 0x2a, 0x94, 0xa4, 0x67,
+	0x7f, 0xff, 0xff, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+	0x7f, 0xff, 0xff, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+	/* right: tweeter high-pass, fourth order, then pass-through */
+	0x65, 0x86, 0xf7, 0x9a, 0x79, 0x09, 0x65, 0x86, 0xf7, 0x62, 0xc2, 0x7f, 0xaf, 0x69, 0x23,
+	0x65, 0x86, 0xf7, 0x9a, 0x79, 0x09, 0x65, 0x86, 0xf7, 0x62, 0xc2, 0x7f, 0xaf, 0x69, 0x23,
+	0x7f, 0xff, 0xff, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+};
 
 /* Three pass-through biquads (N0 = 1.0) per channel */
 static void lidar_flat_biquads(u8 *c)
@@ -154,7 +167,8 @@ static int lidar_apply_route(struct snd_soc_card *card, unsigned int route)
 
 	/* Takes effect now if the DACs are off, else at their next power-up */
 	lidar_flat_biquads(flat);
-	ret = lidar_dac_ctl(card, "DAC Biquad Coefficients", flat, 0);
+	ret = lidar_dac_ctl(card, "DAC Biquad Coefficients",
+			    speaker ? lidar_speaker_biquads : flat, 0);
 	if (!ret)
 		ret = lidar_dac_ctl(card, "DAC Mono Mix Switch", NULL, speaker);
 	if (ret) {
