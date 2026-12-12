@@ -10,6 +10,9 @@
 #ifndef _AIC32X4_PDATA_H
 #define _AIC32X4_PDATA_H
 
+#include <linux/kconfig.h>
+#include <linux/types.h>
+
 #define AIC32X4_PWR_MICBIAS_2075_LDOIN		0x00000001
 #define AIC32X4_PWR_AVDD_DVDD_WEAK_DISABLE	0x00000002
 #define AIC32X4_PWR_AIC32X4_LDO_ENABLE		0x00000004
@@ -36,6 +39,19 @@
 #define AIC32X4_MFP5_GPIO_OUTPUT	0xc
 #define AIC32X4_MFP5_GPIO_OUT_LOW	0x0
 #define AIC32X4_MFP5_GPIO_OUT_HIGH	0x1
+
+struct snd_soc_component;
+/* Caller holds the card DAPM mutex; expected has AIC32X4_BIQUAD_BYTES. */
+#if IS_ENABLED(CONFIG_SND_SOC_TLV320AIC32X4_LIDAR)
+bool aic32x4_biquads_ready(struct snd_soc_component *component,
+			   const unsigned char *expected);
+#else
+static inline bool aic32x4_biquads_ready(struct snd_soc_component *component,
+				       const unsigned char *expected)
+{
+	return false;
+}
+#endif
 
 struct aic32x4_setup_data {
 	unsigned int gpio_func[5];

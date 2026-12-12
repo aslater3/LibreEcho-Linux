@@ -12,6 +12,7 @@
 #include <linux/module.h>
 #include <linux/of.h>
 #include <linux/platform_device.h>
+#include <linux/regmap.h>
 #include <sound/pcm_params.h>
 #include <sound/soc.h>
 #include <sound/tlv320aic32x4.h>
@@ -60,17 +61,20 @@ struct lidar_priv {
 	unsigned int route;
 };
 
-static void lidar_amp_mute(struct snd_soc_card *card, bool mute)
+static const u8 lidar_speaker_biquads[AIC32X4_BIQUAD_BYTES];
+
+static int lidar_amp_mute(struct snd_soc_card *card, bool mute)
 {
 	struct snd_soc_dai *dai = snd_soc_card_get_codec_dai(card, "tlv320aic32x4-hifi");
 
 	if (!dai) {
 		dev_err(card->dev, "DAC not found, speaker amplifier stays muted\n");
-		return;
+		return -ENODEV;
 	}
-	snd_soc_component_update_bits(dai->component, AIC32X4_GPIOCTL,
-				      AIC32X4_MFP5_GPIO_OUT_HIGH,
-				      mute ? AIC32X4_MFP5_GPIO_OUT_HIGH : 0);
+	/* Force retries through regcache after a failed GPIOCTL write. */
+	return regmap_write_bits(dai->component->regmap, AIC32X4_GPIOCTL,
+				 AIC32X4_MFP5_GPIO_OUT_HIGH,
+				 mute ? AIC32X4_MFP5_GPIO_OUT_HIGH : 0);
 }
 
 static int lidar_amp_event(struct snd_soc_dapm_widget *w,
@@ -78,17 +82,34 @@ static int lidar_amp_event(struct snd_soc_dapm_widget *w,
 {
 	struct snd_soc_card *card = snd_soc_dapm_to_card(w->dapm);
 	struct lidar_priv *priv = snd_soc_card_get_drvdata(card);
+	struct snd_soc_dai *dai;
+	int ret;
 
 	if (SND_SOC_DAPM_EVENT_ON(event)) {
+		/* DAPM may log and ignore a failed codec PRE_PMU replay. */
+		dai = snd_soc_card_get_codec_dai(card, "tlv320aic32x4-hifi");
+		if (!dai || !aic32x4_biquads_ready(dai->component,
+						 lidar_speaker_biquads)) {
+			ret = -EIO;
+			goto disable;
+		}
+		ret = lidar_amp_mute(card, true);
+		if (ret < 0)
+			goto disable;
 		gpiod_set_value_cansleep(priv->amp_gpio, 1);
 		msleep(LIDAR_AMP_SETTLE_MS);
-		lidar_amp_mute(card, false);
-	} else {
-		gpiod_set_value_cansleep(priv->amp_gpio, 0);
-		lidar_amp_mute(card, true);
+		ret = lidar_amp_mute(card, false);
+		if (ret < 0)
+			goto disable;
+		return 0;
 	}
+	gpiod_set_value_cansleep(priv->amp_gpio, 0);
+	return lidar_amp_mute(card, true);
 
-	return 0;
+ disable:
+	gpiod_set_value_cansleep(priv->amp_gpio, 0);
+	lidar_amp_mute(card, true);
+	return ret;
 }
 
 /*
@@ -162,8 +183,16 @@ static int lidar_apply_route(struct snd_soc_card *card, unsigned int route)
 	bool speaker = route == LIDAR_OUTPUT_SPEAKER;
 	int ret;
 
-	snd_soc_dapm_disable_pin(dapm, speaker ? "Line Out" : "Speaker");
-	snd_soc_dapm_sync(dapm);
+	/* Quiesce even a same-route retry before changing the desired filters. */
+	gpiod_set_value_cansleep(priv->amp_gpio, 0);
+	ret = lidar_amp_mute(card, true);
+	if (ret < 0)
+		return ret;
+	snd_soc_dapm_disable_pin(dapm, "Speaker");
+	snd_soc_dapm_disable_pin(dapm, "Line Out");
+	ret = snd_soc_dapm_sync(dapm);
+	if (ret < 0)
+		return ret;
 
 	/* Takes effect now if the DACs are off, else at their next power-up */
 	lidar_flat_biquads(flat);
@@ -174,8 +203,7 @@ static int lidar_apply_route(struct snd_soc_card *card, unsigned int route)
 	if (ret) {
 		/* Do not enable the speaker if DAC filter setup fails */
 		dev_err(card->dev, "cannot set the DAC filters: %d\n", ret);
-		if (speaker)
-			return ret;
+		return ret;
 	}
 
 	gpiod_set_value_cansleep(priv->mux_gpio, speaker);
@@ -200,14 +228,11 @@ static int lidar_output_route_put(struct snd_kcontrol *kcontrol,
 				  struct snd_ctl_elem_value *ucontrol)
 {
 	struct snd_soc_card *card = snd_kcontrol_chip(kcontrol);
-	struct lidar_priv *priv = snd_soc_card_get_drvdata(card);
 	unsigned int route = ucontrol->value.enumerated.item[0];
 	int ret;
 
 	if (route > LIDAR_OUTPUT_LINE)
 		return -EINVAL;
-	if (route == priv->route)
-		return 0;
 
 	ret = lidar_apply_route(card, route);
 
