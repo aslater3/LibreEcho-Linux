@@ -541,9 +541,13 @@ static int mt6323_led_probe(struct platform_device *pdev)
 	if (!leds)
 		return -ENOMEM;
 
+	/* The MFD can register this cell without a matching LED node. */
+	leds->pdata = device_get_match_data(dev);
+	if (!leds->pdata)
+		return -ENODEV;
+
 	platform_set_drvdata(pdev, leds);
 	leds->dev = dev;
-	leds->pdata = device_get_match_data(dev);
 	regs = leds->pdata->regs;
 	spec = leds->pdata->spec;
 	max_leds = spec->max_leds + spec->max_wleds;

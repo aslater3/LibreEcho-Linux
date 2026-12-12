@@ -19,6 +19,14 @@ GATE = ROOT / "drivers/clk/mediatek/clk-gate.c"
 
 
 class ClkGateTableTests(unittest.TestCase):
+    def test_update_mux_meets_clock_core_contract(self):
+        source = (CLK.parent / "clk-mux.c").read_text()
+        ops = re.search(r"struct clk_ops mtk_mux_upd_ops\s*=\s*\{([^}]+)\}", source)
+        if ops is None:
+            self.fail("missing mtk_mux_upd_ops")
+        for callback in ("get_parent", "set_parent", "determine_rate"):
+            self.assertRegex(ops[1], rf"\.{callback}\s*=\s*\w+")
+
     def test_gate_core_keeps_a_pointer(self):
         source = GATE.read_text()
         self.assertIn("const struct mtk_gate *gate;", source)

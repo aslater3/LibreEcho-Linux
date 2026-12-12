@@ -535,6 +535,7 @@ static const struct clk_ops mtk_mux_upd_ops = {
 	.is_enabled = mtk_mux_upd_is_enabled,
 	.get_parent = mtk_mux_upd_get_parent,
 	.set_parent = mtk_mux_upd_set_parent,
+	.determine_rate = clk_hw_determine_rate_no_reparent,
 };
 
 void mtk_clk_register_mux_upds(const struct mtk_mux_upd *muxes, int num,
