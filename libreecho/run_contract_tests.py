@@ -53,6 +53,7 @@ TESTS = (
     "tools/libreecho_lidar_card_contract_test.py",
     "tools/libreecho_lidar_crossover_contract_test.py",
     "tools/libreecho_lidar_fault_contract_test.py",
+    "tools/test_lidar_dac_probe.py",
     "tools/libreecho_lidar_dts_contract_test.py",
     "tools/libreecho_musb_isoc_pio_contract_test.py",
     "tools/libreecho_iio_kconfig_contract_test.py",
