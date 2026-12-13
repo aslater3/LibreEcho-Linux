@@ -2691,6 +2691,8 @@ int aic32x4_probe(struct device *dev, struct regmap *regmap,
 		return -ENOMEM;
 
 	aic32x4->dev = dev;
+	/* Controls may run as soon as component registration binds the card. */
+	aic32x4->regmap = regmap;
 	aic32x4->type = type;
 	aic32x4->defer_playback_unmute =
 		aic32x4->type == AIC32X4_TYPE_AIC32X4;
