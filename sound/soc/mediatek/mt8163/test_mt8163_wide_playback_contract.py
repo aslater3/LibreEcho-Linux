@@ -58,6 +58,11 @@ def main() -> None:
     require("mt8163_pcm_format_wide(params_format(params))" in hw,
             "hw_params must accept the wide formats")
 
+    require(re.search(r"ret = regmap_write\(afe->regmap, AFE_DL1_BASE,[^;]+;\s*"
+                      r"if \(ret\)\s*return ret;\s*"
+                      r"return regmap_write\(afe->regmap, AFE_DL1_END,", hw) is not None,
+            "DL1 base failure must abort before programming the end address")
+
     speaker = function(MACHINE, "radar_speaker_hw_params")
     for fmt in ("S16_LE", "S24_LE", "S32_LE"):
         require(f"SNDRV_PCM_FORMAT_{fmt}" in speaker, f"machine driver rejects {fmt}")
