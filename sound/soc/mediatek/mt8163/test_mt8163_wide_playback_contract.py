@@ -28,7 +28,27 @@ def require(condition: bool, what: str) -> None:
         raise SystemExit(f"wide playback contract: {what}")
 
 
+def check_loopback_vectors() -> None:
+    # Radar #6: distinguish a programme tap from either possible low-word
+    # tap. Synthetic slots are not measurements of the FPGA. Keep lanes 7/8
+    # out of AEC until simultaneous capture confirms alignment on hardware.
+    samples = (0, 1, -1, 127, 128, -128, 0x7fffff, -0x800000)
+    slots = [(s << 8).to_bytes(4, 'little', signed=True) for s in samples]
+
+    def tap(offset: int) -> list[int]:
+        return [int.from_bytes(slot[offset:offset + 2], 'little', signed=True)
+                for slot in slots]
+
+    require(tap(2) == [0, 0, -1, 0, 0, -1, 32767, -32768],
+            'S32 programme must retain the signed high word')
+    require(tap(0) == [0, 256, -256, 32512, -32768, -32768, -256, 0],
+            'slot low word should expose the padding byte and sign wrap')
+    require(tap(1) == [0, 1, -1, 127, 128, -128, -1, 0],
+            'payload low word must exclude the padding byte')
+
+
 def main() -> None:
+    check_loopback_vectors()
     formats = re.search(r"#define MT8163_PCM_FORMATS(.*?)\n\n", AFE, re.DOTALL)
     require(formats is not None, "MT8163_PCM_FORMATS missing")
     for fmt in ("S16_LE", "S24_LE", "S32_LE"):
