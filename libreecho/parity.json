@@ -1,6 +1,6 @@
 {
   "repository": "aslater3/LibreEcho-Linux-6.1",
-  "ref": "f53b8eec9a1211e19a6cc7acf62cf03ff91a2efb",
+  "ref": "8af27f547327ce240b45e7b2433c686e3053324c",
   "defconfig": "mt8163_arm32_defconfig",
   "outputs": [
     "arch/arm/boot/zImage",
