@@ -7,6 +7,7 @@ grep -qx 'CONFIG_LOCALVERSION="-octave-pcm-test-only"' out/.config
 grep -qx 'CONFIG_INITRAMFS_SOURCE=""' out/.config
 test ! -e octave.dtb && test ! -e src/.git || exit 1
 mkdir -p src/sound/{octtest,mic}
+cp "$here/../hdmio/"{silent-ring.h,contract.h} src/sound/octtest/
 cp "$here"/{octave_pcm.h,octave_pcm.c,virt_fixture.c} src/sound/octtest/
 cp "$here/../mic/octave_v209.h" src/sound/mic/
 printf 'obj-y := octave_pcm.o virt_fixture.o\n' > src/sound/octtest/Makefile
@@ -39,6 +40,6 @@ with log.open('wb') as f:
         if proc.poll() is None: proc.terminate()
         proc.wait(timeout=5)
 print('\n'.join(text.splitlines()[-8:]))
-if 'PASS OCTAVE duplex virtual only' not in text or text.count('verified 2560 ordered frames')!=2 or any(k in text for k in ('WARNING: CPU','Oops:','Kernel panic','FAIL line')):
+if 'OCTAVE coherent ring PASS: 3072 bytes pinned' not in text or 'PASS OCTAVE duplex virtual only' not in text or text.count('verified 2560 ordered frames')!=2 or any(k in text for k in ('WARNING: CPU','Oops:','Kernel panic','FAIL line')):
     sys.exit('duplex test failed')
 PY

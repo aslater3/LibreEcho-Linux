@@ -72,6 +72,46 @@ static bool ready(void *ctx, int dir) { return true; }
 static const struct oct_pcm_ops fixture_ops = {
 	.prepare = prepare, .trigger = trigger, .sync_stop = join, .ready = ready,
 };
+#include <linux/platform_device.h>
+#include "silent-ring.h"
+
+static int __init ring_test(void)
+{
+	const struct platform_device_info info = {
+		.name = "octave-test-dma", .id = PLATFORM_DEVID_NONE,
+		.dma_mask = DMA_BIT_MASK(32),
+	};
+	static struct oct_ring ring;
+	struct oct_layout l;
+	struct platform_device *pdev = platform_device_register_full(&info);
+	int rc = -EINVAL;
+
+	if (IS_ERR(pdev))
+		return PTR_ERR(pdev);
+	if (oct_ring_alloc(&ring, &pdev->dev) || oct_ring_discard(&ring) ||
+	    oct_ring_alloc(&ring, &pdev->dev) || oct_ring_alloc(&ring, &pdev->dev) != -EBUSY)
+		goto out;
+	((u8 *)ring.cpu)[OCT_BYTES - 1] = 1;
+	if (oct_ring_pin(&ring, &l, 12288000, 1536000, 48000) != -EILSEQ || l.base)
+		goto out;
+	((u8 *)ring.cpu)[OCT_BYTES - 1] = 0;
+	if (oct_ring_pin(&ring, &l, 12288000, 3072000, 48000) != -ERANGE || l.base ||
+	    oct_ring_pin(&ring, &l, 12288000, 1536000, 48000) ||
+	    l.base != ring.addr || l.end != ring.addr + OCT_BYTES - 1 ||
+	    l.frames_per_period != 128 || oct_ring_discard(&ring) != -EBUSY ||
+	    oct_ring_pin(&ring, &l, 12288000, 1536000, 48000) != -EBUSY || l.base)
+		goto out;
+	pr_info("OCTAVE coherent ring PASS: %u bytes pinned, no device submission\n", OCT_BYTES);
+	rc = 0;
+out:
+	/* Fixture only: no address has ever been submitted to a device. */
+	ring.pinned = false;
+	if (ring.cpu)
+		oct_ring_discard(&ring);
+	platform_device_unregister(pdev);
+	return rc;
+}
+
 static int __init fixture_init(void)
 {
 	struct snd_card *card;
@@ -80,6 +120,9 @@ static int __init fixture_init(void)
 
 	if (!strstr(init_utsname()->release, "-octave-pcm-test-only"))
 		return -ENODEV;
+	rc = ring_test();
+	if (rc)
+		return rc;
 	INIT_DELAYED_WORK(&task, tick);
 	parent = root_device_register("octave-test");
 	if (IS_ERR(parent))
