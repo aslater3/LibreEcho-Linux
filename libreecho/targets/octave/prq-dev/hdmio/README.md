@@ -39,9 +39,12 @@ are geometry checks, not proof that memory belongs to the device. No register
 programming or activation path consumes these values. The renderer's 24-bit
 internal codes are not valid input to this silent-only model.
 
-`clock-audit.c` is a separate unregistered kernel compile target. It only
-acquires and releases CCF references and checks the already-selected AUD2
-parent and proposed nominal rates. `check.py` exercises that same routine
+`clock-audit.c` is a separate opt-in built-in compile target, not linked
+by the HDMIO Makefile. Its late initcall uses `of_clk_get_by_name` on the
+disabled PRQ node; no platform device is needed. It logs CCF-reported rates
+and whether the I2S4 parent matches AUD2, even for a rate mismatch. Missing
+clocks produce a failure code, not an invented measurement. The snapshot
+does not reserve clocks or establish electrical output. `check.py` exercises that routine
 with fake providers and compiles it against the staged kernel. It never
 enables, reparents or retunes clocks. A rate mismatch (including rounding)
 is a hold for analysis, not an instruction to change a shared PLL.

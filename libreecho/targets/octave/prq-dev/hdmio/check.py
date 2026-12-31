@@ -51,8 +51,22 @@ with tempfile.TemporaryDirectory(prefix='.check-', dir=here) as tmp:
               '-o', str(tmp / 'octave-hdmio.o'), str(here / 'octave-hdmio.c')]
     run(clean, cwd=out, env=env)
     audit = tmp / 'clock-audit.o'
-    run(clean[:-2] + [str(audit), str(here / 'clock-audit.c')], cwd=out, env=env)
-    run([tools / 'usr/bin/aarch64-linux-gnu-nm', '-u', audit], env=env)
+    builtin = [arg for arg in clean[:-2] if arg != '-DMODULE']
+    run(builtin + [str(audit), str(here / 'clock-audit.c')], cwd=out, env=env)
+    nm = tools / 'usr/bin/aarch64-linux-gnu-nm'
+    symbols = subprocess.check_output([nm, '-u', audit], env=env, text=True)
+    imports = {line.split()[-1] for line in symbols.splitlines()}
+    required = {'clk_get_parent', 'clk_get_rate', 'clk_is_match', 'clk_put',
+                'of_clk_get_by_name', 'of_device_is_available',
+                'of_device_is_compatible', 'of_find_node_opts_by_path',
+                'of_machine_compatible_match', 'of_property_match_string', '_printk'}
+    if not required <= imports or imports - required - {'__stack_chk_fail', 'of_node_put'}:
+        raise RuntimeError(f'unexpected snapshot dependencies: {sorted(imports)}')
+    sections = subprocess.check_output([tools / 'usr/bin/aarch64-linux-gnu-readelf',
+                                        '-SW', audit], env=env, text=True)
+    if '.initcall7.init' not in sections:
+        raise RuntimeError('missing late initcall')
+    print('PASS built-in snapshot: late initcall and read-only dependency allowlist')
     run([tools / 'usr/bin/aarch64-linux-gnu-readelf', '-h', tmp / 'octave-hdmio.o'], env=env)
     run([tools / 'usr/bin/aarch64-linux-gnu-nm', '-u', tmp / 'octave-hdmio.o'], env=env)
 print('PASS: sanitized host contract and ARM64 kernel object; NOT module link or hardware evidence')
