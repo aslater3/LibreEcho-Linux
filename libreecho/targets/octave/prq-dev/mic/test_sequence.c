@@ -6,7 +6,7 @@
 #include "v209_sequence.h"
 
 struct trial {
-	int calls, fail, rev, early, delay, polls, reads, downloads, reset, spi;
+	int calls, fail, rev, early, delay, polls, reads, downloads, reset, spi, high, pre, post;
 };
 static int simulate(void *ctx, enum oct_action action)
 {
@@ -15,13 +15,15 @@ static int simulate(void *ctx, enum oct_action action)
 		return -EIO;
 	switch (action) {
 	case HOLD: t->reset = 1; break;
-	case SELECT_LOW: assert(t->reset); t->spi = 0; break;
-	case RELEASE: assert(t->reset && !t->spi); t->reset = 0; break;
-	case SELECT_HIGH: assert(!t->reset); break;
+	case SELECT_LOW: assert(t->pre == (t->reset ? 1 : 2)); t->high = 0; break;
+	case RELEASE: assert(t->reset && !t->spi && !t->high); t->reset = 0; break;
+	case SELECT_HIGH: t->high = 1; break;
+	case PRE_CLOCKS: assert(t->high && !t->spi && !t->downloads); t->pre++; break;
+	case POST_CLOCKS: assert(t->high && !t->spi && t->polls > t->delay); t->post++; break;
 	case SELECT_SPI: t->spi = 1; break;
 	case DONE: return t->downloads ? ++t->polls > t->delay : t->early;
-	case DOWNLOAD: assert(t->spi && !t->reset); t->downloads++; break;
-	case REV: assert(t->downloads == 1 && t->spi && !t->reset); t->reads++; return t->rev;
+	case DOWNLOAD: assert(!t->spi && !t->high && !t->reset && t->pre == 2); t->downloads++; break;
+	case REV: assert(t->post == 1 && t->downloads == 1 && t->spi && !t->reset); t->reads++; return t->rev;
 	case WAIT_ONE: case SETTLE: break;
 	}
 	return 0;

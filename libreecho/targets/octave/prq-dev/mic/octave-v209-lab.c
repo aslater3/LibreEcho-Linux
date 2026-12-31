@@ -26,7 +26,8 @@ struct oct_lab {
 static int oct_step(void *ctx, enum oct_action action)
 {
 	struct oct_lab *lab = ctx;
-	struct spi_transfer xf = { .tx_buf = lab->tx, .bits_per_word = 8 };
+	struct spi_transfer xf = { .tx_buf = lab->tx, .bits_per_word = 8,
+				   .speed_hz = 12000000 };
 	struct spi_message msg;
 	int ret;
 
@@ -40,11 +41,18 @@ static int oct_step(void *ctx, enum oct_action action)
 	case DONE: return gpiod_get_value_cansleep(lab->done);
 	case WAIT_ONE: usleep_range(1000, 1500); return 0;
 	case SETTLE: usleep_range(2000, 2500); return 0;
+	case PRE_CLOCKS:
+	case POST_CLOCKS:
+		/* CS is muxed to GPIO-high; use separate DMA-safe dummy bytes. */
+		xf.tx_buf = lab->rx;
+		xf.len = action == PRE_CLOCKS ? 1 : 8;
+		break;
 	case DOWNLOAD:
 		xf.len = OCT_FW_TRANSFER;
 		break;
 	case REV:
 		memset(lab->tx, 0, OCT_PACKET);
+		memset(lab->rx, 0xa5, OCT_PACKET);
 		xf.rx_buf = lab->rx;
 		xf.len = OCT_PACKET;
 		break;
@@ -56,6 +64,8 @@ static int oct_step(void *ctx, enum oct_action action)
 		return ret;
 	if (msg.actual_length != xf.len)
 		return -EIO;
+	dev_info(&lab->spi->dev, "v209 action=%d completed=%u requested_hz=%u\n",
+		 action, msg.actual_length, xf.speed_hz);
 	return action == REV ? lab->rx[26] : 0;
 }
 
@@ -67,7 +77,7 @@ static ssize_t identify_store(struct device *dev, struct device_attribute *attr,
 	u8 actual[32], expected[32];
 	int ret;
 
-	if (!capable(CAP_SYS_RAWIO) || !sysfs_streq(buf, "identify-v209"))
+	if (!capable(CAP_SYS_RAWIO) || !sysfs_streq(buf, "identify-v209-12mhz"))
 		return -EPERM;
 	if (atomic_cmpxchg(&lab->attempted, 0, 1))
 		return -EALREADY;
@@ -88,8 +98,11 @@ static ssize_t identify_store(struct device *dev, struct device_attribute *attr,
 	if (!lab->tx || !lab->rx)
 		goto out;
 	ret = oct_pad_fw(lab->tx, OCT_FW_TRANSFER, fw->data, fw->size);
-	if (!ret)
+	if (!ret) {
 		ret = oct_identify(lab, oct_step);
+		if (ret != 209)
+			dev_err(dev, "v209 identification failed: %d\n", ret);
+	}
 out:
 	kfree_sensitive(lab->rx);
 	kfree_sensitive(lab->tx);
@@ -135,6 +148,7 @@ static int oct_probe(struct spi_device *spi)
 	if (!gpiod_is_active_low(lab->rst) || gpiod_is_active_low(lab->done))
 		return -EINVAL;
 	spi_set_drvdata(spi, lab);
+	dev_info(dev, "v209 lab: manual CS configuration, 12 MHz ceiling, passive\n");
 	return devm_device_add_group(dev, &oct_group);
 }
 static const struct of_device_id oct_ids[] = {

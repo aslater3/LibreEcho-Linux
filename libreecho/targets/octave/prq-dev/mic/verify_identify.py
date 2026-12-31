@@ -31,7 +31,8 @@ assert sha(rd) == '9c43100adfdff7f32c98b021cc087886925f1ede959e68e8cbf0db81964f0
 cp = lzma.decompress(rd)
 assert kernel.count(cp) == 1 and b'i2s_to_spi' not in cp and b'identify-v209' not in cp
 for marker in (b'6.18.65-octave-usb-v14-id', b'libreecho,octave-v209-lab',
-               b'identify-v209', b'octave/i2s_to_spi_v209.bin', b'GPIO99'):
+               b'identify-v209-12mhz', b'manual CS configuration, 12 MHz ceiling',
+               b'octave/i2s_to_spi_v209.bin', b'GPIO99'):
     assert marker in kernel, marker
 cfg = Path('out/.config').read_text().splitlines()
 for sym in ('SPI', 'SPI_MT65XX', 'CRYPTO_LIB_SHA256', 'FW_LOADER', 'INITRAMFS_FORCE'):
