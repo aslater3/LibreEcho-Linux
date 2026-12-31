@@ -1,0 +1,296 @@
+// SPDX-License-Identifier: GPL-2.0
+// OCTAVE PRQ only. Stock LED modules descend; both chips are wired GRB.
+#include <dt-bindings/leds/common.h>
+/ {
+    ring_supply: regulator-ring {
+        compatible = "regulator-fixed";
+        regulator-name = "octave-led-power";
+        regulator-min-microvolt = <3300000>;
+        regulator-max-microvolt = <3300000>;
+        gpio = <&pio 4 0>;
+        enable-active-high;
+        startup-delay-us = <10000>;
+    };
+};
+&pio {
+    octave_i2c0: octave-i2c0 {
+        pins { pinmux = <0x3a01 0x3b01>; bias-disable; };
+    };
+};
+&i2c0 {
+    status = "okay";
+    pinctrl-names = "default";
+    pinctrl-0 = <&octave_i2c0>;
+    clock-frequency = <100000>;
+    light-sensor@39 {
+        compatible = "amstaos,tsl2540";
+        reg = <0x39>;
+        als_name = "taos_als";
+        persist = <18>;
+        als_gain = <3>;
+        als_gain_factor = <1>;
+        als_deltap = <10>;
+        als_time = <123>;
+        d_factor = <0x51342>;
+        ch0_coef0 = <1000>;
+        ch1_coef0 = <241>;
+        ch0_coef1 = <1035>;
+        ch1_coef1 = <305>;
+        az_iterations = <126>;
+        boot-on;
+    };
+    led-controller@30 {
+        compatible = "ti,lp5036";
+        reg = <0x30>;
+        vled-supply = <&ring_supply>;
+        #address-cells = <1>;
+        #size-cells = <0>;
+        multi-led@b {
+            reg = <11>;
+            label = "octave-ring-00";
+            color = <LED_COLOR_ID_RGB>;
+            #address-cells = <1>;
+            #size-cells = <0>;
+            led@0 { reg = <0>; color = <LED_COLOR_ID_GREEN>; };
+            led@1 { reg = <1>; color = <LED_COLOR_ID_RED>; };
+            led@2 { reg = <2>; color = <LED_COLOR_ID_BLUE>; };
+        };
+        multi-led@a {
+            reg = <10>;
+            label = "octave-ring-01";
+            color = <LED_COLOR_ID_RGB>;
+            #address-cells = <1>;
+            #size-cells = <0>;
+            led@0 { reg = <0>; color = <LED_COLOR_ID_GREEN>; };
+            led@1 { reg = <1>; color = <LED_COLOR_ID_RED>; };
+            led@2 { reg = <2>; color = <LED_COLOR_ID_BLUE>; };
+        };
+        multi-led@9 {
+            reg = <9>;
+            label = "octave-ring-02";
+            color = <LED_COLOR_ID_RGB>;
+            #address-cells = <1>;
+            #size-cells = <0>;
+            led@0 { reg = <0>; color = <LED_COLOR_ID_GREEN>; };
+            led@1 { reg = <1>; color = <LED_COLOR_ID_RED>; };
+            led@2 { reg = <2>; color = <LED_COLOR_ID_BLUE>; };
+        };
+        multi-led@8 {
+            reg = <8>;
+            label = "octave-ring-03";
+            color = <LED_COLOR_ID_RGB>;
+            #address-cells = <1>;
+            #size-cells = <0>;
+            led@0 { reg = <0>; color = <LED_COLOR_ID_GREEN>; };
+            led@1 { reg = <1>; color = <LED_COLOR_ID_RED>; };
+            led@2 { reg = <2>; color = <LED_COLOR_ID_BLUE>; };
+        };
+        multi-led@7 {
+            reg = <7>;
+            label = "octave-ring-04";
+            color = <LED_COLOR_ID_RGB>;
+            #address-cells = <1>;
+            #size-cells = <0>;
+            led@0 { reg = <0>; color = <LED_COLOR_ID_GREEN>; };
+            led@1 { reg = <1>; color = <LED_COLOR_ID_RED>; };
+            led@2 { reg = <2>; color = <LED_COLOR_ID_BLUE>; };
+        };
+        multi-led@6 {
+            reg = <6>;
+            label = "octave-ring-05";
+            color = <LED_COLOR_ID_RGB>;
+            #address-cells = <1>;
+            #size-cells = <0>;
+            led@0 { reg = <0>; color = <LED_COLOR_ID_GREEN>; };
+            led@1 { reg = <1>; color = <LED_COLOR_ID_RED>; };
+            led@2 { reg = <2>; color = <LED_COLOR_ID_BLUE>; };
+        };
+        multi-led@5 {
+            reg = <5>;
+            label = "octave-ring-06";
+            color = <LED_COLOR_ID_RGB>;
+            #address-cells = <1>;
+            #size-cells = <0>;
+            led@0 { reg = <0>; color = <LED_COLOR_ID_GREEN>; };
+            led@1 { reg = <1>; color = <LED_COLOR_ID_RED>; };
+            led@2 { reg = <2>; color = <LED_COLOR_ID_BLUE>; };
+        };
+        multi-led@4 {
+            reg = <4>;
+            label = "octave-ring-07";
+            color = <LED_COLOR_ID_RGB>;
+            #address-cells = <1>;
+            #size-cells = <0>;
+            led@0 { reg = <0>; color = <LED_COLOR_ID_GREEN>; };
+            led@1 { reg = <1>; color = <LED_COLOR_ID_RED>; };
+            led@2 { reg = <2>; color = <LED_COLOR_ID_BLUE>; };
+        };
+        multi-led@3 {
+            reg = <3>;
+            label = "octave-ring-08";
+            color = <LED_COLOR_ID_RGB>;
+            #address-cells = <1>;
+            #size-cells = <0>;
+            led@0 { reg = <0>; color = <LED_COLOR_ID_GREEN>; };
+            led@1 { reg = <1>; color = <LED_COLOR_ID_RED>; };
+            led@2 { reg = <2>; color = <LED_COLOR_ID_BLUE>; };
+        };
+        multi-led@2 {
+            reg = <2>;
+            label = "octave-ring-09";
+            color = <LED_COLOR_ID_RGB>;
+            #address-cells = <1>;
+            #size-cells = <0>;
+            led@0 { reg = <0>; color = <LED_COLOR_ID_GREEN>; };
+            led@1 { reg = <1>; color = <LED_COLOR_ID_RED>; };
+            led@2 { reg = <2>; color = <LED_COLOR_ID_BLUE>; };
+        };
+        multi-led@1 {
+            reg = <1>;
+            label = "octave-ring-10";
+            color = <LED_COLOR_ID_RGB>;
+            #address-cells = <1>;
+            #size-cells = <0>;
+            led@0 { reg = <0>; color = <LED_COLOR_ID_GREEN>; };
+            led@1 { reg = <1>; color = <LED_COLOR_ID_RED>; };
+            led@2 { reg = <2>; color = <LED_COLOR_ID_BLUE>; };
+        };
+        multi-led@0 {
+            reg = <0>;
+            label = "octave-ring-11";
+            color = <LED_COLOR_ID_RGB>;
+            #address-cells = <1>;
+            #size-cells = <0>;
+            led@0 { reg = <0>; color = <LED_COLOR_ID_GREEN>; };
+            led@1 { reg = <1>; color = <LED_COLOR_ID_RED>; };
+            led@2 { reg = <2>; color = <LED_COLOR_ID_BLUE>; };
+        };
+    };
+    led-controller@31 {
+        compatible = "ti,lp5036";
+        reg = <0x31>;
+        vled-supply = <&ring_supply>;
+        #address-cells = <1>;
+        #size-cells = <0>;
+        multi-led@b {
+            reg = <11>;
+            label = "octave-ring-12";
+            color = <LED_COLOR_ID_RGB>;
+            #address-cells = <1>;
+            #size-cells = <0>;
+            led@0 { reg = <0>; color = <LED_COLOR_ID_GREEN>; };
+            led@1 { reg = <1>; color = <LED_COLOR_ID_RED>; };
+            led@2 { reg = <2>; color = <LED_COLOR_ID_BLUE>; };
+        };
+        multi-led@a {
+            reg = <10>;
+            label = "octave-ring-13";
+            color = <LED_COLOR_ID_RGB>;
+            #address-cells = <1>;
+            #size-cells = <0>;
+            led@0 { reg = <0>; color = <LED_COLOR_ID_GREEN>; };
+            led@1 { reg = <1>; color = <LED_COLOR_ID_RED>; };
+            led@2 { reg = <2>; color = <LED_COLOR_ID_BLUE>; };
+        };
+        multi-led@9 {
+            reg = <9>;
+            label = "octave-ring-14";
+            color = <LED_COLOR_ID_RGB>;
+            #address-cells = <1>;
+            #size-cells = <0>;
+            led@0 { reg = <0>; color = <LED_COLOR_ID_GREEN>; };
+            led@1 { reg = <1>; color = <LED_COLOR_ID_RED>; };
+            led@2 { reg = <2>; color = <LED_COLOR_ID_BLUE>; };
+        };
+        multi-led@8 {
+            reg = <8>;
+            label = "octave-ring-15";
+            color = <LED_COLOR_ID_RGB>;
+            #address-cells = <1>;
+            #size-cells = <0>;
+            led@0 { reg = <0>; color = <LED_COLOR_ID_GREEN>; };
+            led@1 { reg = <1>; color = <LED_COLOR_ID_RED>; };
+            led@2 { reg = <2>; color = <LED_COLOR_ID_BLUE>; };
+        };
+        multi-led@7 {
+            reg = <7>;
+            label = "octave-ring-16";
+            color = <LED_COLOR_ID_RGB>;
+            #address-cells = <1>;
+            #size-cells = <0>;
+            led@0 { reg = <0>; color = <LED_COLOR_ID_GREEN>; };
+            led@1 { reg = <1>; color = <LED_COLOR_ID_RED>; };
+            led@2 { reg = <2>; color = <LED_COLOR_ID_BLUE>; };
+        };
+        multi-led@6 {
+            reg = <6>;
+            label = "octave-ring-17";
+            color = <LED_COLOR_ID_RGB>;
+            #address-cells = <1>;
+            #size-cells = <0>;
+            led@0 { reg = <0>; color = <LED_COLOR_ID_GREEN>; };
+            led@1 { reg = <1>; color = <LED_COLOR_ID_RED>; };
+            led@2 { reg = <2>; color = <LED_COLOR_ID_BLUE>; };
+        };
+        multi-led@5 {
+            reg = <5>;
+            label = "octave-ring-18";
+            color = <LED_COLOR_ID_RGB>;
+            #address-cells = <1>;
+            #size-cells = <0>;
+            led@0 { reg = <0>; color = <LED_COLOR_ID_GREEN>; };
+            led@1 { reg = <1>; color = <LED_COLOR_ID_RED>; };
+            led@2 { reg = <2>; color = <LED_COLOR_ID_BLUE>; };
+        };
+        multi-led@4 {
+            reg = <4>;
+            label = "octave-ring-19";
+            color = <LED_COLOR_ID_RGB>;
+            #address-cells = <1>;
+            #size-cells = <0>;
+            led@0 { reg = <0>; color = <LED_COLOR_ID_GREEN>; };
+            led@1 { reg = <1>; color = <LED_COLOR_ID_RED>; };
+            led@2 { reg = <2>; color = <LED_COLOR_ID_BLUE>; };
+        };
+        multi-led@3 {
+            reg = <3>;
+            label = "octave-ring-20";
+            color = <LED_COLOR_ID_RGB>;
+            #address-cells = <1>;
+            #size-cells = <0>;
+            led@0 { reg = <0>; color = <LED_COLOR_ID_GREEN>; };
+            led@1 { reg = <1>; color = <LED_COLOR_ID_RED>; };
+            led@2 { reg = <2>; color = <LED_COLOR_ID_BLUE>; };
+        };
+        multi-led@2 {
+            reg = <2>;
+            label = "octave-ring-21";
+            color = <LED_COLOR_ID_RGB>;
+            #address-cells = <1>;
+            #size-cells = <0>;
+            led@0 { reg = <0>; color = <LED_COLOR_ID_GREEN>; };
+            led@1 { reg = <1>; color = <LED_COLOR_ID_RED>; };
+            led@2 { reg = <2>; color = <LED_COLOR_ID_BLUE>; };
+        };
+        multi-led@1 {
+            reg = <1>;
+            label = "octave-ring-22";
+            color = <LED_COLOR_ID_RGB>;
+            #address-cells = <1>;
+            #size-cells = <0>;
+            led@0 { reg = <0>; color = <LED_COLOR_ID_GREEN>; };
+            led@1 { reg = <1>; color = <LED_COLOR_ID_RED>; };
+            led@2 { reg = <2>; color = <LED_COLOR_ID_BLUE>; };
+        };
+        multi-led@0 {
+            reg = <0>;
+            label = "octave-ring-23";
+            color = <LED_COLOR_ID_RGB>;
+            #address-cells = <1>;
+            #size-cells = <0>;
+            led@0 { reg = <0>; color = <LED_COLOR_ID_GREEN>; };
+            led@1 { reg = <1>; color = <LED_COLOR_ID_RED>; };
+            led@2 { reg = <2>; color = <LED_COLOR_ID_BLUE>; };
+        };
+    };
+};
