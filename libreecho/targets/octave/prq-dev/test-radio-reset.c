@@ -36,17 +36,38 @@ static int gpiod_direction_input(struct gpio_desc *d)
 	d->low = false;
 	return 0;
 }
-#include "radio-reset.c"
-static int verify(struct prq_reset *job, bool asserted)
+#define BIT(n) (1U << (n))
+struct regmap { int unused; };
+static struct regmap pads;
+static unsigned int inject_reg, flip;
+static int regmap_read_bypassed(struct regmap *map, unsigned int reg, unsigned int *v)
 {
-	assert(job->phase == PRQ_FAILED);
-	if (asserted && fail_check == -1) now += 6000;
-	return ++checks == fail_check || line.low != asserted ? -EIO : 0;
+	assert(map == &pads);
+	switch (reg) {
+	case 0x300: checks++; *v = 0; break;
+	case 0x320: *v = 0; break;
+	case 0x500: *v = 0x2002; break;
+	case 0x600: *v = 2; break;
+	case 0x900: *v = 0x1004; break;
+	case 0x100: *v = 0; break;
+	case 0x000: *v = line.low ? 0x2000 : 0; break;
+	case 0x200:
+		if (line.low && fail_check == -1) now += 6000;
+		*v = line.low ? 2 : 0x2002;
+		break;
+	default: assert(0); return -EIO;
+	}
+	if (checks == fail_check && reg == inject_reg) {
+		if (!flip) return -EIO;
+		*v ^= flip;
+	}
+	return 0;
 }
+#include "radio-reset.c"
 static void run(int bad_check, int drive_err, int failures, int delay,
 		int expected, int tries)
 {
-	struct prq_reset job = {.reset=&line, .verify=verify, .phase=PRQ_ARMED};
+	struct prq_reset job = {.reset=&line, .pads=&pads, .phase=PRQ_ARMED};
 	line.low = false;
 	now = drives = releases = checks = 0;
 	fail_check = bad_check;
@@ -65,6 +86,23 @@ static void run(int bad_check, int drive_err, int failures, int delay,
 }
 int main(void)
 {
+	static const unsigned int cases[][2] = {
+		{0x300,0x38}, {0x320,0xe00}, {0x500,0x2002}, {0x600,0x2002},
+		{0x900,0x1004}, {0x100,0x2002}, {0,0x2002}, {0x200,0x2002}
+	};
+	unsigned int count = 0;
+	for (unsigned int i = 0; i < sizeof(cases)/sizeof(cases[0]); i++) {
+		inject_reg = cases[i][0];
+		for (flip = 0; flip <= 0x8000; flip = flip ? flip << 1 : 1) {
+			if (flip && !(flip & cases[i][1])) continue;
+			run(1,0,0,0,-EPERM,0);
+			run(2,0,0,0,-EIO,1);
+			run(3,0,0,0,-EIO,2);
+			count += 3;
+		}
+	}
+	printf("PASS %u PRQ register faults across three phases\n", count);
+	flip = 0;
 	run(0,0,0,0,0,1);
 	run(1,0,0,0,-EPERM,0);
 	run(2,0,0,0,-EIO,1);
