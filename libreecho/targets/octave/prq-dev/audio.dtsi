@@ -1,0 +1,24 @@
+&pio {
+ octave_i2c2: octave-i2c2 { pins { pinmux = <0x3c01 0x3d01>; bias-disable; }; };
+};
+&i2c2 {
+ status = "okay";
+ clock-frequency = <100000>;
+ pinctrl-names = "default";
+ pinctrl-0 = <&octave_i2c2>;
+ codec@4c {
+  compatible = "amzn,octave-cs42526-diag";
+  reg = <0x4c>;
+  amp-mute-gpios = <&pio 17 0>;
+  amp-enable-gpios = <&pio 22 0>;
+  woofer-fault-gpios = <&pio 27 1>;
+  woofer-otw-gpios = <&pio 43 1>;
+  reset-gpios = <&pio 10 1>;
+ };
+};
+&afe { status = "disabled"; };
+&auxadc {
+ status = "okay";
+ clocks = <&topckgen CLK_TOP_AUX_ADC>, <&topckgen CLK_TOP_AUXADC1>, <&topckgen CLK_TOP_AUXADC2>;
+ clock-names = "main", "auxadc1", "auxadc2";
+};

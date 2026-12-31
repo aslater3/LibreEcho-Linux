@@ -1,0 +1,146 @@
+--- a/drivers/mmc/core/block.c
++++ b/drivers/mmc/core/block.c
+@@ -2424,6 +2424,20 @@
+ 	struct mmc_host *host = card->host;
+ 	int ret;
+ 
++	/* OCTAVE: requests have been remapped to absolute 512-byte sectors.
++	 * No discard, erase, ioctl or partial overlap with protected LBAs. */
++	if (req_op(req) != REQ_OP_READ) {
++		sector_t start = blk_rq_pos(req);
++		const sector_t first = 6966272, end = 15273560;
++
++		if (md->part_type || md->read_only || !mmc_card_mmc(card) ||
++		    get_capacity(md->disk) != 15273600 || host->index != 0)
++			return MMC_REQ_FAILED_TO_START;
++		if (req_op(req) != REQ_OP_FLUSH &&
++		    (req_op(req) != REQ_OP_WRITE || !blk_rq_sectors(req) ||
++		     start < first || start >= end || blk_rq_sectors(req) > end - start))
++			return MMC_REQ_FAILED_TO_START;
++	}
+ 	ret = mmc_blk_part_switch(card, md->part_type);
+ 	if (ret)
+ 		return MMC_REQ_FAILED_TO_START;
+@@ -2489,8 +2503,8 @@
+ 
+ static inline int mmc_blk_readonly(struct mmc_card *card)
+ {
+-	return mmc_card_readonly(card) ||
+-	       !(card->csd.cmdclass & CCC_BLOCK_WRITE);
++	return !mmc_card_mmc(card) || card->host->index != 0 ||
++	       mmc_card_readonly(card) || !(card->csd.cmdclass & CCC_BLOCK_WRITE);
+ }
+ 
+ /*
+@@ -2585,7 +2599,7 @@
+ 	 * Set the read-only status based on the supported commands
+ 	 * and the write protect switch.
+ 	 */
+-	md->read_only = mmc_blk_readonly(card);
++	md->read_only = part_type || size != 15273600 || mmc_blk_readonly(card);
+ 
+ 	if (mmc_host_can_cmd23(card->host) && mmc_card_can_cmd23(card))
+ 		md->flags |= MMC_BLK_CMD23;
+@@ -3019,6 +3033,7 @@
+ 
+ 	for (idx = 0; idx < card->nr_parts; idx++) {
+ 		if (card->part[idx].area_type & MMC_BLK_DATA_AREA_RPMB) {
++			continue; /* Do not register RPMB in this diagnostic. */
+ 			/*
+ 			 * RPMB partitions does not provide block access, they
+ 			 * are only accessed using ioctl():s. Thus create
+--- a/drivers/mmc/host/mtk-sd.c
++++ b/drivers/mmc/host/mtk-sd.c
+@@ -1614,6 +1614,11 @@
+ 		} else {
+ 			dev_dbg(host->dev, "interrupt events: %x\n", events);
+ 			msdc_reset_hw(host);
++			if (mrq->cmd->opcode == SD_IO_RW_EXTENDED)
++				dev_warn_ratelimited(host->dev,
++					"SDIO CMD53 data failure events=%#x clock=%u width_code=%u blocks=%u size=%u\n",
++					events, mmc_from_priv(host)->actual_clock,
++					mmc_from_priv(host)->ios.bus_width, data->blocks, data->blksz);
+ 			host->error |= REQ_DAT_ERR;
+ 			data->bytes_xfered = 0;
+ 
+--- a/drivers/pinctrl/mediatek/pinctrl-mtk-mt8167.h
++++ b/drivers/pinctrl/mediatek/pinctrl-mtk-mt8167.h
+@@ -951,7 +951,7 @@
+ 		PINCTRL_PIN(92, "RDN3"),
+ 		NULL, "mt8167",
+ 		MTK_EINT_FUNCTION(0, 92),
+-		MTK_FUNCTION(0, "GPI92"),
++		MTK_FUNCTION(0, "GPIO92") /* GPIO mode lookup; wired as input only */,
+ 		MTK_FUNCTION(1, "RDN3"),
+ 		MTK_FUNCTION(2, "CMDAT4")
+ 	),
+@@ -959,7 +959,7 @@
+ 		PINCTRL_PIN(93, "RDP3"),
+ 		NULL, "mt8167",
+ 		MTK_EINT_FUNCTION(0, 93),
+-		MTK_FUNCTION(0, "GPI93"),
++		MTK_FUNCTION(0, "GPIO93") /* GPIO mode lookup; wired as input only */,
+ 		MTK_FUNCTION(1, "RDP3"),
+ 		MTK_FUNCTION(2, "CMDAT5")
+ 	),
+--- a/drivers/iio/adc/mt6577_auxadc.c
++++ b/drivers/iio/adc/mt6577_auxadc.c
+@@ -5,6 +5,7 @@
+  */
+ 
+ #include <linux/clk.h>
++#include <linux/of.h>
+ #include <linux/delay.h>
+ #include <linux/err.h>
+ #include <linux/kernel.h>
+@@ -65,7 +66,7 @@
+ 		.type = IIO_VOLTAGE,				    \
+ 		.indexed = 1,					    \
+ 		.channel = (idx),				    \
+-		.info_mask_separate = BIT(IIO_CHAN_INFO_PROCESSED), \
++		.info_mask_separate = BIT(IIO_CHAN_INFO_PROCESSED) | BIT(IIO_CHAN_INFO_RAW), \
+ }
+ 
+ static const struct iio_chan_spec mt6577_auxadc_iio_channels[] = {
+@@ -190,6 +191,9 @@
+ 	struct mt6577_auxadc_device *adc_dev = iio_priv(indio_dev);
+ 
+ 	switch (info) {
++	case IIO_CHAN_INFO_RAW:
++		*val = mt6577_auxadc_read(indio_dev, chan);
++		return *val < 0 ? *val : IIO_VAL_INT;
+ 	case IIO_CHAN_INFO_PROCESSED:
+ 		*val = mt6577_auxadc_read(indio_dev, chan);
+ 		if (*val < 0) {
+@@ -287,6 +291,16 @@
+ 		return dev_err_probe(&pdev->dev, PTR_ERR(adc_dev->adc_clk),
+ 				     "failed to enable auxadc clock\n");
+ 
++	if (of_machine_is_compatible("amzn,octave-prq")) {
++		struct clk *gate;
++
++		gate = devm_clk_get_enabled(&pdev->dev, "auxadc1");
++		if (IS_ERR(gate))
++			return dev_err_probe(&pdev->dev, PTR_ERR(gate), "auxadc1 gate\n");
++		gate = devm_clk_get_enabled(&pdev->dev, "auxadc2");
++		if (IS_ERR(gate))
++			return dev_err_probe(&pdev->dev, PTR_ERR(gate), "auxadc2 gate\n");
++	}
+ 	adc_clk_rate = clk_get_rate(adc_dev->adc_clk);
+ 	if (!adc_clk_rate)
+ 		return dev_err_probe(&pdev->dev, -EINVAL, "null clock rate\n");
+@@ -339,4 +353,4 @@
+ 
+ MODULE_AUTHOR("Zhiyong Tao <zhiyong.tao@mediatek.com>");
+ MODULE_DESCRIPTION("MTK AUXADC Device Driver");
+-MODULE_LICENSE("GPL v2");
++MODULE_LICENSE("GPL v2");
+\ No newline at end of file
+--- a/sound/drivers/Makefile
++++ b/sound/drivers/Makefile
+@@ -1,4 +1,5 @@
+ # SPDX-License-Identifier: GPL-2.0
++obj-$(CONFIG_SND) += octave-cs42526.o
+ #
+ # Makefile for ALSA
+ # Copyright (c) 2001 by Jaroslav Kysela <perex@perex.cz>

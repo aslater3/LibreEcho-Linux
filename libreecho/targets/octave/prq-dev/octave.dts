@@ -1,0 +1,84 @@
+// SPDX-License-Identifier: GPL-2.0
+/dts-v1/;
+#include "mt8167.dtsi"
+/ {
+ model = "OCTAVE PRQ USB userdata-only writes + SDIO v13";
+ compatible = "amzn,octave-prq", "amzn,octave", "mediatek,mt8167";
+ aliases { mmc0 = &mmc0; mmc1 = &mmc1; };
+ chosen { linux,initrd-start = <0 0x44000000>; linux,initrd-end = <0 RD_END>; };
+ psci { compatible = "arm,psci-0.2"; method = "smc"; };
+ /* Match live OCTAVE mblock; exclude TEE and upper firmware carveouts. */
+ memory@40000000 { device_type = "memory"; reg = <0 0x40000000 0 0x3f9c0000>; };
+ reserved-memory {
+  #address-cells = <2>; #size-cells = <2>; ranges;
+  /* secmon@43000000 (192 KiB) inherited from mt8516.dtsi. */
+  diagnostics@44400000 { no-map; reg = <0 0x44400000 0 0x100000>; };
+ };
+};
+&uart0 { status = "disabled"; };
+&iommu { status = "disabled"; };
+/ { pmu { status = "disabled"; }; timer { clock-frequency = <13000000>; }; };
+&usb0 { status = "okay"; dr_mode = "peripheral"; };
+&usb_phy { status = "okay"; };
+&pwrap { status = "disabled"; };
+/ {
+	reg_3v4: regulator-3v4 {
+		compatible = "regulator-fixed";
+		regulator-name = "mmc_power";
+		regulator-min-microvolt = <3300000>;
+		regulator-max-microvolt = <3300000>;
+		regulator-always-on;
+	};
+
+	reg_1v9: regulator-1v9 {
+		compatible = "regulator-fixed";
+		regulator-name = "mmc_io";
+		regulator-min-microvolt = <1800000>;
+		regulator-max-microvolt = <1800000>;
+		regulator-always-on;
+	};
+
+};
+&pio {
+	mmc0_pins_default: mmc0-pins-default-0 {
+		pins-cmd-dat {
+			pinmux = <MT8167_PIN_120_MSDC0_DAT0__FUNC_MSDC0_DAT0>,
+				 <MT8167_PIN_119_MSDC0_DAT1__FUNC_MSDC0_DAT1>,
+				 <MT8167_PIN_118_MSDC0_DAT2__FUNC_MSDC0_DAT2>,
+				 <MT8167_PIN_117_MSDC0_DAT3__FUNC_MSDC0_DAT3>,
+				 <MT8167_PIN_113_MSDC0_DAT4__FUNC_MSDC0_DAT4>,
+				 <MT8167_PIN_112_MSDC0_DAT5__FUNC_MSDC0_DAT5>,
+				 <MT8167_PIN_111_MSDC0_DAT6__FUNC_MSDC0_DAT6>,
+				 <MT8167_PIN_110_MSDC0_DAT7__FUNC_MSDC0_DAT7>,
+				 <MT8167_PIN_115_MSDC0_CMD__FUNC_MSDC0_CMD>;
+			input-enable;
+			bias-pull-up;
+		};
+
+		pins-clk {
+			pinmux = <MT8167_PIN_116_MSDC0_CLK__FUNC_MSDC0_CLK>;
+			bias-pull-down;
+		};
+
+		pins-rst {
+			pinmux = <MT8167_PIN_114_MSDC0_RSTB__FUNC_MSDC0_RSTB>;
+			bias-pull-up;
+		};
+	};
+};
+&mmc0 {
+ bus-width = <8>; max-frequency = <26000000>;
+ non-removable; no-sdio; no-sd;
+ vmmc-supply = <&reg_3v4>; vqmmc-supply = <&reg_1v9>;
+ pinctrl-names = "default", "state_uhs";
+ pinctrl-0 = <&mmc0_pins_default>; pinctrl-1 = <&mmc0_pins_default>;
+ status = "okay";
+};
+#include "wifi.dtsi"
+&mmc2 { status = "disabled"; };
+&cpu0 { /delete-property/ cpu-idle-states; /delete-property/ operating-points-v2; };
+&cpu1 { /delete-property/ cpu-idle-states; /delete-property/ operating-points-v2; };
+&cpu2 { /delete-property/ cpu-idle-states; /delete-property/ operating-points-v2; };
+&cpu3 { /delete-property/ cpu-idle-states; /delete-property/ operating-points-v2; };
+#include "octave-keys.dtsi"
+#include "audio.dtsi"

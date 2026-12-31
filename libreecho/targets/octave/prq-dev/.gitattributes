@@ -1,0 +1,2 @@
+# Unified diff context includes a leading space, even for tabs and blank lines.
+prq.patch whitespace=-space-before-tab,-blank-at-eol
