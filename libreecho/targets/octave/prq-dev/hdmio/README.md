@@ -39,6 +39,18 @@ are geometry checks, not proof that memory belongs to the device. No register
 programming or activation path consumes these values. The renderer's 24-bit
 internal codes are not valid input to this silent-only model.
 
+`clock-audit.c` is a separate unregistered kernel compile target. It only
+acquires and releases CCF references and checks the already-selected AUD2
+parent and proposed nominal rates. `check.py` exercises that same routine
+with fake providers and compiles it against the staged kernel. It never
+enables, reparents or retunes clocks. A rate mismatch (including rounding)
+is a hold for analysis, not an instruction to change a shared PLL.
+
+The disabled AFE node also assigns rates to both audio PLLs and parents to
+four muxes. Enabling it for a supposedly passive test can change clocks via
+`of_clk_set_defaults` before driver probe. Do not enable it for inspection.
+The I2S4 selector's current parent is not established by those assignments.
+
 ## Evidence and unresolved safety gates
 
 Reviewed local sources:

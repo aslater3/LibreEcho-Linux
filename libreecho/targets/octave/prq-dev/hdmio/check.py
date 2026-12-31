@@ -24,6 +24,9 @@ with tempfile.TemporaryDirectory(prefix='.check-', dir=here) as tmp:
     run(['gcc', '-std=c11', '-Wall', '-Wextra', '-Werror', '-fsanitize=address,undefined',
          '-o', tmp / 'test', here / 'test-contract.c'])
     run([tmp / 'test'])
+    run(['gcc', '-std=c11', '-Wall', '-Wextra', '-Werror', '-fsanitize=address,undefined',
+         '-fno-sanitize-recover=all', '-o', tmp / 'clock-test', here / 'test-clock.c'])
+    run([tmp / 'clock-test'])
     # Reuse the real generated kernel command, relocating every output and
     # replacing only source/object identity. Never invoke make in shared trees.
     record = out / 'certs/.system_keyring.o.cmd'
@@ -47,6 +50,9 @@ with tempfile.TemporaryDirectory(prefix='.check-', dir=here) as tmp:
               '-DKBUILD_BASENAME="octave_hdmio"', '-Werror',
               '-o', str(tmp / 'octave-hdmio.o'), str(here / 'octave-hdmio.c')]
     run(clean, cwd=out, env=env)
+    audit = tmp / 'clock-audit.o'
+    run(clean[:-2] + [str(audit), str(here / 'clock-audit.c')], cwd=out, env=env)
+    run([tools / 'usr/bin/aarch64-linux-gnu-nm', '-u', audit], env=env)
     run([tools / 'usr/bin/aarch64-linux-gnu-readelf', '-h', tmp / 'octave-hdmio.o'], env=env)
     run([tools / 'usr/bin/aarch64-linux-gnu-nm', '-u', tmp / 'octave-hdmio.o'], env=env)
 print('PASS: sanitized host contract and ARM64 kernel object; NOT module link or hardware evidence')

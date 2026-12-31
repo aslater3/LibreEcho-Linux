@@ -35,6 +35,20 @@ def check(stock, candidate):
     assert get(candidate, TOP, '#clock-cells') == [1]
     provider, = get(candidate, TOP, 'phandle')
     assert provider not in (0, 0xffffffff)
+    # The two PLL rate assignments precede the four audio muxes; their
+    # null parent placeholders each consume one cell, not two.
+    pll_node = '/soc/apmixedsys@10018000'
+    assert get(candidate, pll_node, 'compatible', 's')[0] == 'mediatek,mt8167-apmixedsys'
+    assert get(candidate, pll_node, '#clock-cells') == [1]
+    pll, = get(candidate, pll_node, 'phandle')
+    assert pll not in (0, 0xffffffff, provider)
+    assigned = get(candidate, AFE, 'assigned-clocks')
+    parents = get(candidate, AFE, 'assigned-clock-parents')
+    assert assigned[:4] == [pll, 4, pll, 5]
+    assert get(candidate, AFE, 'assigned-clock-rates') == [180633600, 196608000]
+    assert len(assigned) == 12 and parents[:2] == [0, 0]
+    assert assigned[4:] == [v for i in (144, 145, 146, 147) for v in (provider, i)]
+    assert parents[2:] == [v for i in (33, 37, 115, 118) for v in (provider, i)]
     links = dict(zip(names, zip(cells[::2], cells[1::2])))
     for name, index in CLOCKS.items():
         assert links[name] == (provider, index), name
