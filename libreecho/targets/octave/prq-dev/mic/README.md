@@ -80,5 +80,23 @@ For the AArch64 test use Zig's musl sysroot, not the kernel-only compiler:
 then `QEMU_USER=qemu-aarch64 python3 -B test_mic_stats.py "$TMPDIR/mic-stats"`.
 Unset QEMU_USER for native builds. Both suites use synthetic inputs only.
 PRQ also declares two enabled ADC5140s at I2C0 0x4c and 0x4d with a shared
-GPIO2 reset rail. The 0x4c codec on I2C2 is a different device. Verify the
-capture-config=3 source selection before choosing SPI or TDM.
+GPIO2 reset rail. The 0x4c codec on I2C2 is a different device. The stock selection is now resolved below.
+
+## Stock PRQ capture selection (static, not live)
+
+`board15.dts` sets `amzn,capture-config = <3>`. In the pinned boot_b
+uncompressed ARM64 Image, `octave_dev_probe` reads that property at
+0x5b0be0–0x5b0bf0, finds the `TDM Capture` placeholder, then copies
+168 bytes from 0x822180 + (config - 1) * 168 at 0x5b0c88–0x5b0cac.
+Entry 2 uses TDM_IN; entry 3 (0x8222d0) names amzn-mt-spi-pcm as both
+CPU DAI and platform. Both use ADC5140 A/B at 0xb3f720. The placeholder
+name does not identify the selected transport. The firmware request name
+at 0x99e91e matches the built-in firmware descriptor at 0x9c0b78.
+
+Run `python3 -B check_stock_capture.py /path/to/private/mmcblk0.img`.
+`stock_capture.py --emmc /path/to/private/mmcblk0.img` verifies without
+exporting; `--private-dir` opts into private local staging. Never commit
+or distribute this blob. The 104177-byte v209 payload exceeds the MT8163
+v34 driver's 40960-byte bound. Do not substitute the v34 driver or just
+raise its buffer limit. Verify SPI sequencing, revision and packet layout,
+privacy state and clock ownership before live use. No FPGA upload here.
