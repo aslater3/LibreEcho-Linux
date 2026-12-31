@@ -1,0 +1,4 @@
+mic_stats.host
+mic_stats.aarch64.o
+*.dtbo
+__pycache__/

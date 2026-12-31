@@ -1,0 +1,8 @@
+# SPDX-License-Identifier: GPL-2.0-only
+config OCTAVE_PRQ_HDMIO_DIAGNOSTIC
+	tristate "OCTAVE PRQ quarantined silent HDMIO diagnostic"
+	depends on ARM64 && OF && BROKEN
+	default n
+	help
+	  Offline compilation only. Module initialization always returns EPERM.
+	  No PCM, hardware access, amplifier power or unmute is implemented.

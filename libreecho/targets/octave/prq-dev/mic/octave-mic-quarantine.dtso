@@ -1,0 +1,14 @@
+// SPDX-License-Identifier: (GPL-2.0 OR MIT)
+/dts-v1/;
+/plugin/;
+/* Stock board15 path. Safety overlay, NOT a working capture enablement.
+ * Retain stock reset GPIO18, CDONE GPIO99, SPI pins48..51 and pinctrl
+ * ownership in the base DT. Never bind the Radar firmware loader here.
+ */
+/ {
+ compatible = "amzn,octave-prq";
+ fragment@0 {
+  target-path = "/soc/spi@1100c000/spi@0";
+  __overlay__ { status = "disabled"; };
+ };
+};

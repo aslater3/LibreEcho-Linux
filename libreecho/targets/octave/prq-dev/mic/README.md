@@ -1,0 +1,84 @@
+# OCTAVE PRQ microphone boundary — offline development only
+
+Status: **PARTIAL / HARDWARE PORT BLOCKED**, not a functioning microphone driver.
+No devices were accessed, no capture was opened, and no recordings or proprietary
+assets are included. Nothing is applied to the existing kernel/board source.
+
+## Source-grounded hardware map
+
+Reviewed base: `52300e0a1df6f5184ce891d5337109cc27634d0e`, branch
+`feature/octave-v14-audio`.
+
+Stock input: `~/evidence/libreecho/octave-kernel-survey/board15.dts`:
+
+* Lines 1893–1917: SPI controller 0x1100c000, child CS0,
+  `amzn-mtk,spi-audio-pltfm`, maximum clock 100 MHz (a ceiling, not proof of
+  operational capture clock), GPIO18 flags=0 and FPGA CDONE GPIO99 flags=0.
+* Lines 999–1045: SPI pinmux GPIO48–51 function 1; pre-download and CS-state
+  sequences are distinct. Do not collapse them to a normal SPI transfer.
+* Lines 2916–2920: privacy state GPIO87 active-low and enable GPIO15 active-low.
+  These are hardware facts, NOT permission to change GPIO15 or bypass privacy.
+* Lines 2922–2943: `mediatek,mt8516-soc-octave-card`, capture-config=3;
+  `tdm-mic-off` puts GPIO100–103 into GPIO inputs (lines 1070–1078).
+  capture-config=3 does not by itself establish channels, PCM alignment or rate.
+
+Lidar's `arch/arm64/boot/dts/mediatek/libreecho-lidar-audio.dtsi` and
+`sound/soc/mediatek/mt8516/mt8516-amazon-lidar.c:319–367` instead describe four
+TLV320ADC3101 devices, shared reset GPIO2, DSP_B, eight 32-bit slots and S32_LE.
+**Do not copy that capture topology into OCTAVE.**
+
+The repository's existing MT8163 SPI implementation matches the stock generic
+compatible but requests `i2s_to_spi_v34.bin` unconditionally
+(`sound/soc/mediatek/mt8163-amzn-spi/amzn-mt-spi-pcm.h:8`). Its firmware loading,
+clock pinctrl and framing are Radar-derived, not proven OCTAVE-compatible.
+No such firmware or recovered tail data is copied here.
+
+## Overlay scope
+
+`octave-mic-quarantine.dtso` is a fail-closed overlay for the **stock board15
+path only**. It disables the SPI audio child while retaining all base resources.
+It deliberately does not instantiate the Radar loader or Lidar card. It is not
+an activation overlay for the modern PRQ dev DTS, whose SPI path has not been
+established here. An overlay compiler pass proves syntax only, not compatibility,
+privacy enforcement, schema validation, driver probe, or useful audio.
+
+Before enabling a real port, establish a board-specific permitted firmware
+source, exact reset/CDONE/CS sequence, clock owner/lifetime, SPI wire framing,
+physical/status/reference lane map, PCM contract, and privacy-state enforcement
+in open/start/ongoing capture plus fail-closed error/teardown. Do not infer those
+from the matching generic compatible. This requires additional source evidence;
+no fabricated working driver or firmware substitute is supplied.
+
+## Aggregate utility
+
+`mic_stats.c` is independently authored offline code, not an ALSA/SPI driver.
+It accepts decoded interleaved PCM on stdin and emits one JSON aggregate report:
+per-lane normalized mean/RMS/peak and clipping counts, with frame count. It opens
+no files/devices, writes no raw samples, disables core dumps, and has no network,
+ASR, waveform, FFT or per-window output. Lane identities remain unknown; energy
+is not a microphone or privacy verdict. Aggregates are not differential privacy
+and repeated externally driven runs can reveal activity; do not expose this as
+an unattended endpoint.
+
+Arguments: `CHANNELS FRAMES {s16le|s24le|s32le}`. Bounds are 1–16 channels and
+1024–480000 frames. S24 means packed signed 24-bit little endian; an unknown
+FPGA transport must be decoded and its valid-bit alignment established first.
+No sample-rate assumption or channel mapping is baked in. Short input fails with
+no JSON. It consumes exactly the requested frame bound; extra bytes are ignored.
+Blocking stdin is not wall-time bounded; use an external timeout if the offline
+producer might stall. Do not connect it to a live capture without separate consent.
+
+## Reproduce the offline gate
+
+Run `make -f Makefile -C libreecho/targets/octave/prq-dev/mic test` from the
+kernel root. No live input or stored PCM fixture is needed. All test samples
+exist only in subprocess memory. Set `DTC` to the supplied toolchain's dtc to
+build the overlay using `make ... overlay`.
+
+For the AArch64 test use Zig's musl sysroot, not the kernel-only compiler:
+`zig cc -target aarch64-linux-musl -O2 -static -s mic_stats.c -o "$TMPDIR/mic-stats"`
+then `QEMU_USER=qemu-aarch64 python3 -B test_mic_stats.py "$TMPDIR/mic-stats"`.
+Unset QEMU_USER for native builds. Both suites use synthetic inputs only.
+PRQ also declares two enabled ADC5140s at I2C0 0x4c and 0x4d with a shared
+GPIO2 reset rail. The 0x4c codec on I2C2 is a different device. Verify the
+capture-config=3 source selection before choosing SPI or TDM.

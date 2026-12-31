@@ -1,0 +1,106 @@
+# OCTAVE PRQ HDMIO diagnostic — DISABLED / OFFLINE ONLY
+
+## Delivered state
+
+This is a quarantined kernel diagnostic entry point and tested software contract,
+**not an operational silicon DMA driver**. Hardware activation cannot currently
+be proven safe. Module initialization always returns `-EPERM`, before platform
+registration, resource acquisition or pinctrl selection. There is no parameter,
+DT property, sysfs/debugfs control, PCM device or other way to enable it. Do not
+flash, load or integrate it into a boot image. No hardware was accessed.
+
+Keeping an ordinary platform probe disabled is weaker: the driver core can
+select a default pinctrl state before probe. Accordingly this revision does not
+register a platform driver at all. It does not claim to assert mute on hardware
+already running; it leaves all hardware untouched.
+
+`contract.h` supplies a fixed 48 kHz, six-channel, 256-frame S16_LE silent-ring
+validator and a pure bounded cursor observer. It rejects every nonzero ring byte,
+wrong size/alignment, DMA address overflow, invalid cursor, missing safety,
+and observations at/after 100 ms or after 100 polls. Faults latch. An unchanged
+cursor never sets `moved`; movement alone is not success. The observer's caller
+would have to provide genuinely fresh safety and monotonic time; these are
+synthetic inputs in the host test, not an actual safety interlock or watchdog.
+There is no DMA allocation, programming, IRQ handler or hardware timer here.
+
+## Evidence and unresolved safety gates
+
+Reviewed local sources:
+
+* `~/evidence/libreecho/octave-kernel-survey/board15.dts`: root compatible
+  `amzn,octave-prq`, model `Amazon Octave PRQ`; audiodefault and amp pin states.
+* `~/octave-v14-platform/tools/mt8167-arm64/targets/octave/dev/board-contract.py`
+  and README: stock HDMI memory interface ID 6; BASE/CUR/END offsets
+  `0x374/0x378/0x37c`; IRQ5 counter `0x3bc`, clear bit 4; PBUF `0x3d8`,
+  format shift 28; 16-byte alignment. This session read the checker, but did not
+  rerun its private-backup assertions. Register constants are documentary facts,
+  not authority to write these registers.
+* GPLv2-only comparison `~/octave-ram-v14/mt8167-afe-{pcm.c,regs.h,common.h}`:
+  HDMI/HDMIO is separate from DL1, TDM configuration `0x548/0x54c`, six-channel
+  routing across three two-slot data pins. Comparison startup/prepare has
+  unchecked clock/regmap calls and must not be transplanted as a safe sequence.
+
+PRQ pin contract: MCK 67, DO1/DO2/DO3 71/70/69, LRCK 72, BCK 73.
+Do not use alternate serial pins 17 or 22: they are board mute/enable controls.
+The stock amp-low state uses pin 22; the audiodefault DAC mux block contains
+both output-high and output-low, so that block is not a sufficient safety proof.
+Pinmux/software channel order is not physical DAC wiring evidence.
+
+Before any future implementation may remove the hard block, independently
+review and prove:
+
+1. Exclusive AFE/memif/IRQ/clock ownership versus the existing sound driver;
+   no parallel raw mapping, no shared IRQ clears, no global AFE reset.
+2. Exact PRQ mute polarity, amp-off polarity, GPIO ownership and readable
+   safe-state/fault signals, including codec power-down and no pre-probe pinmux
+   side effect. Missing/stale/conflicting evidence must prevent activation.
+3. CCF parents/rates, runtime-PM ordering, register masks, clock phase, slot
+   width and data routing from board-specific evidence. No sibling defaults.
+4. A private zeroed coherent DMA ring entirely in the proven DMA aperture;
+   never user-writable/mappable, no refill, no userspace PCM, no capture,
+   no signal generator and no nonzero stimulus. Never free before verified
+   hardware quiescence; ambiguous stop must preserve the ring and fail closed.
+5. A genuinely bounded activation and hardware-stop mechanism, including
+   stall, suspend/remove and error paths; timer scheduling alone cannot prove
+   a hardware deadline. Disable/readback before releasing clocks, retain mute
+   and amp off throughout, and test every failure/unwind point.
+
+Zero samples alone do not prove safety: stale DMA data, wrong routing, analog
+transients or a failed stop are unresolved without those gates. No amp-power,
+codec unmute or audible-test implementation is permitted in this diagnostic.
+
+## Offline verification and integration
+
+Run from any directory:
+
+```sh
+OCTAVE_KERNEL_OUT=/absolute/path/to/out OCTAVE_TOOLS=/absolute/path/to/tools \
+  python3 libreecho/targets/octave/prq-dev/hdmio/check.py
+```
+
+`OCTAVE_KERNEL_OUT` and `OCTAVE_TOOLS` may override the prepared output/tool
+roots. The checker replays the existing `certs/.system_keyring.o.cmd` compiler
+flags against only this C file, relocating object/dependency outputs. It never
+invokes make or modifies shared kernel source/output. It runs ASan/UBSan host
+checks, compiles with `-Werror`, and inspects the actual ELF header and undefined
+symbols. Temporary artifacts are removed from this directory afterward.
+
+Observed verification against the supplied Linux **6.18.65** prepared tree:
+
+* Sanitized host tests PASS: zero ring, corruption at every byte, address/size
+  bounds, cursor/wrap, missing safety, latched faults and both observation bounds.
+* ARM64 kernel object compile PASS with `-Werror`; ELF64 little-endian AArch64
+  relocatable object. Its only undefined symbol is `_printk`, consistent with
+  the intentionally blocked entry point and no hardware APIs.
+* No module link/modpost, module insertion, kernel image, hardware DMA progress,
+  electrical output or hardware fail-safe behavior was tested or established.
+
+The local `Makefile` is external-module metadata only and is not sourced by the
+parent Kbuild. `Kconfig` defaults to n and depends on BROKEN; it is also not
+sourced. Do not add either to the parent integration. Any future enabled driver
+requires a new safety review and actual bounded failure-injection evidence;
+changing a configuration symbol alone cannot activate this revision.
+
+All authored code is GPL-2.0-only. No stock firmware, DSP coefficients or protected
+media are copied. No staging, commit, push, target access or shared-source edit
+was performed.

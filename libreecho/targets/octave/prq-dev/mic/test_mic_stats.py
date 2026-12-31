@@ -1,0 +1,62 @@
+#!/usr/bin/env python3
+"""Offline only; synthetic PCM exists in memory, never recorded to disk."""
+import json
+import os
+import pathlib
+import subprocess
+import sys
+import unittest
+
+BINARY = str(pathlib.Path(sys.argv.pop(1)).resolve())
+PREFIX = [os.environ['QEMU_USER']] if os.environ.get('QEMU_USER') else []
+
+class AggregateTests(unittest.TestCase):
+    def run_pcm(self, channels=2, frames=1024, fmt='s16le', data=b''):
+        return subprocess.run(PREFIX + [BINARY, str(channels), str(frames), fmt],
+                              input=data, capture_output=True, timeout=5)
+
+    def test_silence(self):
+        p = self.run_pcm(data=bytes(4096))
+        self.assertEqual(p.returncode, 0)
+        obj = json.loads(p.stdout)
+        self.assertEqual(obj['frames'], 1024)
+        self.assertEqual(len(obj['channels']), 2)
+        for lane in obj['channels']:
+            self.assertEqual(lane['rms_fs'], 0)
+            self.assertEqual(lane['clips'], 0)
+            self.assertEqual(set(lane), {'lane','mean_fs','rms_fs','peak_fs','clips'})
+
+    def test_signed_extremes_all_widths(self):
+        for width in (2,3,4):
+            full = 1 << (8 * width - 1)
+            data = (-full).to_bytes(width, 'little', signed=True)
+            data += (full-1).to_bytes(width, 'little', signed=True)
+            p = self.run_pcm(fmt=f's{width*8}le', data=data * 1024)
+            self.assertEqual(p.returncode, 0, p.stderr)
+            lanes = json.loads(p.stdout)['channels']
+            self.assertEqual(lanes[0]['mean_fs'], -1)
+            self.assertEqual(lanes[0]['peak_fs'], 1)
+            self.assertEqual(lanes[0]['clips'], 1024)
+            self.assertEqual(lanes[1]['clips'], 1024)
+            self.assertGreater(lanes[1]['mean_fs'], 0.99)
+
+    def test_partial_is_not_reported(self):
+        for data in (b'', bytes(4095)):
+            p = self.run_pcm(data=data)
+            self.assertNotEqual(p.returncode, 0)
+            self.assertEqual(p.stdout, b'')
+
+    def test_invalid_bounds_and_formats(self):
+        for channels, frames, fmt in [(0,1024,'s16le'), (17,1024,'s16le'),
+                                     (2,1,'s16le'), (2,480001,'s16le'),
+                                     (2,1024,'wav'), ('2x',1024,'s16le')]:
+            p = self.run_pcm(channels, frames, fmt)
+            self.assertEqual(p.returncode, 2)
+            self.assertEqual(p.stdout, b'')
+
+    def test_frame_bound(self):
+        p = self.run_pcm(data=bytes(8192))
+        self.assertEqual(json.loads(p.stdout)['frames'], 1024)
+
+if __name__ == '__main__':
+    unittest.main()
