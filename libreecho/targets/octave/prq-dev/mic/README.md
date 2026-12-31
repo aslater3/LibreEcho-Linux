@@ -147,6 +147,15 @@ raw high reports 0. A simulated negative GPIO read also reports 0 because
 this path tests nonzero. Do not copy that behavior: a failed read is unknown
 and must block capture. No physical read error was established.
 
+The modeled stock probe runs from Image offset 0x497350 to sysfs creation
+at 0x49764c with the PRQ DT values supplied by mocks. It requests GPIO87 as
+input then GPIO15 as output initially high (inactive). A busy state or enable
+line takes the error path. No GPIO2 supply request occurs in this segment.
+The observed pad directions and GPIO15 level already match these requests.
+The model does not execute pin-controller callbacks, establish electrical
+levels or cover other drivers. The stock attribute is named `state`; do not
+assume the presence of a `privacy_state` interface on this board.
+
 The PRQ lamp-on and lamp-off snapshots both showed GPIO87 low and GPIO2
 low. Do not infer privacy release from a lamp or use the separate GPIO119
 high-Z pinctrl group as a substitute for the state signal. No capture,
