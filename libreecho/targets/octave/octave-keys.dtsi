@@ -1,0 +1,15 @@
+// Host-only input test; does not drive hardware privacy enable.
+&pio {
+ octave_keys: octave-keys {
+  /* GPI-only pads 92/93 have no programmable IES entry on MT8167. */
+  volume { pinmux = <MT8167_PIN_92_RDN3__FUNC_GPI92 MT8167_PIN_93_RDP3__FUNC_GPI93>; bias-pull-up; };
+  action { pinmux = <MT8167_PIN_42_KPCOL0__FUNC_GPIO42>; input-enable; bias-pull-up = <101>; };
+  mute { pinmux = <MT8167_PIN_14_EINT14__FUNC_GPIO14>; input-enable; bias-pull-down = <101>; };
+ };
+};
+/ { gpio-keys { compatible = "gpio-keys-polled"; label = "gpio-keys"; poll-interval = <15>; pinctrl-names = "default"; pinctrl-0 = <&octave_keys>;
+ key-volumeup { label = "volumeup"; gpios = <&pio 93 1>; linux,code = <115>; debounce-interval = <5>; };
+ key-volumedown { label = "volumedown"; gpios = <&pio 92 1>; linux,code = <114>; debounce-interval = <5>; };
+ key-action { label = "action"; gpios = <&pio 42 1>; linux,code = <138>; debounce-interval = <5>; };
+ key-mute { label = "mute"; gpios = <&pio 14 0>; linux,code = <113>; debounce-interval = <5>; };
+}; };

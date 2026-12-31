@@ -1,0 +1,47 @@
+// SPDX-License-Identifier: GPL-2.0
+#include <dt-bindings/gpio/gpio.h>
+/ {
+ wifi_3v3: regulator-wifi-3v3 {
+		compatible = "regulator-fixed";
+		regulator-name = "wifi_3v3";
+		regulator-min-microvolt = <3300000>;
+		regulator-max-microvolt = <3300000>;
+		gpio = <&pio 24 GPIO_ACTIVE_HIGH>;
+		enable-active-high;
+		startup-delay-us = <500000>;
+		/* The vendor driver holds PMU_EN low 5 ms when resetting the chip. */
+		off-on-delay-us = <5000>;
+		pinctrl-names = "default";
+		pinctrl-0 = <&wifi_pmu_en_pins>;
+	};
+};
+&pio {
+ wifi_pmu_en_pins: wifi-pmu-en-pins {
+		pins-pmu-en {
+			pinmux = <MT8167_PIN_24_EINT24__FUNC_GPIO24>;
+			bias-disable;
+		};
+	};
+ octave_sdio: octave-sdio-pins {
+  pins-cmd-dat {
+   pinmux = <MT8167_PIN_104_MSDC1_CMD__FUNC_MSDC1_CMD>,
+            <MT8167_PIN_106_MSDC1_DAT0__FUNC_MSDC1_DAT0>,
+            <MT8167_PIN_107_MSDC1_DAT1__FUNC_MSDC1_DAT1>,
+            <MT8167_PIN_108_MSDC1_DAT2__FUNC_MSDC1_DAT2>,
+            <MT8167_PIN_109_MSDC1_DAT3__FUNC_MSDC1_DAT3>;
+   input-enable; drive-strength = <6>; bias-pull-up = <101>;
+  };
+  pins-clk { pinmux = <MT8167_PIN_105_MSDC1_CLK__FUNC_MSDC1_CLK>; drive-strength = <6>; bias-pull-down = <102>; };
+ };
+};
+&mmc1 {
+ pinctrl-names = "default", "state_uhs";
+ pinctrl-0 = <&octave_sdio>; pinctrl-1 = <&octave_sdio>;
+ bus-width = <1>; max-frequency = <12500000>;
+ /* Avoid DAT1 interrupt dependency: Linux MMC core polls CCCR INTx. */
+ non-removable; no-sd; no-mmc;
+ vmmc-supply = <&wifi_3v3>;
+ #address-cells = <1>; #size-cells = <0>;
+ status = "okay";
+ wifi@1 { reg = <1>; };
+};
