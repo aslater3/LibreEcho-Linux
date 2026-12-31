@@ -9,6 +9,7 @@ if not __debug__:
     sys.exit('assertions required')
 backup = Path(sys.argv[1]).resolve()
 k = sc.read_kernel(backup, True)
+assert sc.digest(k[0x5a7758:0x5a8450]) == '347461222c814bf2492cf87afd88fd2eaae8a78b775700f3c9cfe62408a2e40f', 'SPI transfer implementation changed'
 original = sc.inspect_kernel(k)
 for pos in (0x5b0ca4, 0x822228+32, 0x8222d0+80, 0xb3f720+40,
             0x9c0b78, 0x9c0b78+16, 0x825560):

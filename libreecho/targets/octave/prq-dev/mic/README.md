@@ -100,3 +100,24 @@ or distribute this blob. The 104177-byte v209 payload exceeds the MT8163
 v34 driver's 40960-byte bound. Do not substitute the v34 driver or just
 raise its buffer limit. Verify SPI sequencing, revision and packet layout,
 privacy state and clock ownership before live use. No FPGA upload here.
+
+## SPI transfer contract (stock Image offsets, not live MMIO)
+
+The stock helper at 0x5a7758 requests 8 bits and 100 MHz, not proof of
+the measured clock. At 0x5a7c70 the transfer size is round_up(size,1024)
+plus 1024, capped at 105472. `oct_pad_fw` copies only the 104177 verified
+bytes and zeroes the tail rather than reading beyond the input. Padding
+has not been tested electrically. CDONE polling at 0x5a7d04 is bounded;
+a new implementation must fail closed on timeout. Revision read and worker
+transfers at 0x5a7db8 and 0x5a8154 both request 13851 bytes. The worker
+checks byte 26 (30 through 251, not a guarantee of 209), overrun at 25,
+and LE16 count at 19 <= 512. At 0x5a8378 timestamp is LE32 at 15, and
+the copy length is count times 27 with optional status prefix. Status
+bytes 22/23/24 are mode/DAC-off/ADC-off per the overrun diagnostic.
+Do not equate the inferred nine packed 24-bit words with the eight ADC
+slots: channel roles and actual format still require independent evidence.
+
+`test_v209.c` uses synthetic bytes only. Compile with `cc -O1 -Wall -Wextra
+-Werror -fsanitize=address,undefined test_v209.c -o "$TMPDIR/test-v209"`
+and run the result. The metadata parser does not enable capture, establish
+privacy state, authenticate firmware, or accept a revision as proof of identity.
