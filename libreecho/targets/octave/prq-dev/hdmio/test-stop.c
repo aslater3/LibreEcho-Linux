@@ -9,6 +9,7 @@ struct fake {
 	unsigned int clears, reads, fences, clocks, delay, fail_read, rearm;
 	int stuck, idle, clear_error;
 	unsigned long long first, next;
+	unsigned int change_at;
 };
 static int disable(void *ctx, unsigned int reg, unsigned int mask)
 {
@@ -35,7 +36,7 @@ static int fence(void *ctx)
 static unsigned long long stamp(void *ctx)
 {
 	struct fake *f = ctx;
-	return f->clocks++ ? f->next : f->first;
+	return ++f->clocks > (f->change_at ? f->change_at : 1) ? f->next : f->first;
 }
 static void check(struct fake f, int expected, unsigned int reads, unsigned int fences)
 {
@@ -61,8 +62,15 @@ int main(void)
 	check((struct fake){.idle=2}, -EIO, 1, 1);
 	check((struct fake){.idle=1,.fail_read=2}, -EIO, 2, 1);
 	check((struct fake){.idle=1,.rearm=2}, -EIO, 2, 1);
-	check((struct fake){.idle=1,.first=5,.next=4}, -ETIMEDOUT, 2, 1);
-	check((struct fake){.idle=1,.next=100}, -ETIMEDOUT, 2, 1);
+	/* No further register or fence callback after observing expiry/rollback. */
+	for (unsigned int i = 1; i <= 3; ++i) {
+		check((struct fake){.idle=1,.first=5,.next=4,.change_at=i},
+		      -ETIMEDOUT, 1 + (i == 3), i > 1);
+		check((struct fake){.idle=1,.next=100,.change_at=i},
+		      -ETIMEDOUT, 1 + (i == 3), i > 1);
+	}
+	check((struct fake){.idle=1,.next=99}, 0, 2, 1);
+	check((struct fake){.next=100,.change_at=2}, -ETIMEDOUT, 1, 1);
 	assert(oct_activation_gate() == -EPERM);
 	puts("PASS stop: disable/readback, independent drain, rearm, deadlines, quarantine");
 }

@@ -78,7 +78,10 @@ Do not retry. Preserve logs and use the reviewed rollback if required.
 `shutdown.c` models only the HDMIO memory-interface stop. With exclusive
 ownership and the ring and clocks already pinned, clear CON0 bit 0 even if
 late, require disable readback, independent transfer drain and a second
-readback before the absolute deadline. The caller must serialize all paths.
+readback before the absolute deadline. Recheck time after each status read and
+independent drain check; expiry or a backwards step prevents further polls and
+keeps resources quarantined. Callbacks must themselves be bounded: these checks
+cannot interrupt a stalled register read. The caller must serialize all paths.
 The poll cap bounds attempts even with a frozen clock, not callback duration.
 Failure permanently quarantines the transaction: do not release the ring or
 clocks. `OCT_DRAINED` alone does not authorize serializer or clock teardown.

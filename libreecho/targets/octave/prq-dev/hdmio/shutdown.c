@@ -15,6 +15,17 @@ struct oct_stop_ops {
 	unsigned long long (*now_us)(void *ctx);
 };
 
+static int oct_expired(const struct oct_stop_ops *ops, void *ctx,
+		       unsigned long long *last, unsigned long long deadline)
+{
+	unsigned long long now = ops->now_us(ctx);
+
+	if (now < *last || now >= deadline)
+		return 1;
+	*last = now;
+	return 0;
+}
+
 /* Zero initializes to retain. Caller serializes and pins the ring and clocks
  * before any possible activation. A failed stop cannot be retried into success.
  */
@@ -25,7 +36,7 @@ int oct_stop(enum oct_stop_state *state, const struct oct_stop_ops *ops,
 int oct_stop(enum oct_stop_state *state, const struct oct_stop_ops *ops,
 	     void *ctx, unsigned long long deadline_us)
 {
-	unsigned long long last, now;
+	unsigned long long last;
 	unsigned int i, value;
 	int idle, rc;
 
@@ -45,25 +56,24 @@ int oct_stop(enum oct_stop_state *state, const struct oct_stop_ops *ops,
 		value = ~0U;
 		if (ops->read(ctx, OCT_HDMI_CON0, &value))
 			return -EIO;
-		idle = 0;
-		if (!(value & 1U)) {
-			idle = ops->drained(ctx);
-			if (idle != 0 && idle != 1)
-				return -EIO;
-			if (idle == 1) {
-				value = ~0U;
-				if (ops->read(ctx, OCT_HDMI_CON0, &value) || (value & 1U))
-					return -EIO;
-			}
-		}
-		now = ops->now_us(ctx);
-		if (now < last || now >= deadline_us)
+		if (oct_expired(ops, ctx, &last, deadline_us))
 			return -ETIMEDOUT;
-		if (idle == 1) {
-			*state = OCT_DRAINED;
-			return 0;
-		}
-		last = now;
+		if (value & 1U)
+			continue;
+		idle = ops->drained(ctx);
+		if (idle != 0 && idle != 1)
+			return -EIO;
+		if (oct_expired(ops, ctx, &last, deadline_us))
+			return -ETIMEDOUT;
+		if (!idle)
+			continue;
+		value = ~0U;
+		if (ops->read(ctx, OCT_HDMI_CON0, &value) || (value & 1U))
+			return -EIO;
+		if (oct_expired(ops, ctx, &last, deadline_us))
+			return -ETIMEDOUT;
+		*state = OCT_DRAINED;
+		return 0;
 	}
 	return -ETIMEDOUT;
 }
