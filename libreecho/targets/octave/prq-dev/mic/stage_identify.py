@@ -37,6 +37,26 @@ for name in ('tools', 'qemu'):
 for name in ('src', 'root'):
     shutil.copytree(base/name, dst/name, symlinks=True)
 subprocess.run([sys.executable, '-B', mic/'prepare_lab.py', dst], check=True)
+common = dst/'src/drivers/pinctrl/mediatek/pinctrl-mtk-common.c'
+if (common.resolve() != common or common.stat().st_nlink != 1 or
+        hashlib.sha256(common.read_bytes()).hexdigest() !=
+        '62137692fc1d524b9ae7a777c1bfdc497a47fca69d015352c11f4829160fcf5f'):
+    sys.exit('unexpected pinctrl source')
+anchor = 'int mtk_pctrl_init('
+register = '\t/* Only initialize EINT if we have EINT pins */'
+s = common.read_text()
+if s.count(anchor) != 1 or s.count(register) != 1:
+    sys.exit('unexpected pinctrl anchors')
+s = s.replace(anchor, '#include <linux/capability.h>\n' +
+              (mic/'octave-pad-state.inc').read_text() + '\n' + anchor)
+common.write_text(s.replace(register, '''\tif (of_machine_is_compatible("amzn,octave-prq") &&
+\t    of_device_is_compatible(pdev->dev.of_node, "mediatek,mt8167-pinctrl")) {
+\t\tret = devm_device_add_group(&pdev->dev, &octave_pad_group);
+\t\tif (ret)
+\t\t\treturn ret;
+\t}
+
+''' + register))
 spi = dst/'src/drivers/spi'
 if spi.resolve() != spi or (spi/'Makefile').is_symlink():
     sys.exit('unexpected SPI source path')
