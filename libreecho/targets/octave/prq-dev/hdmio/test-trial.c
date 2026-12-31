@@ -19,7 +19,33 @@ static int regmap_read(struct regmap *map, unsigned int reg, unsigned int *out)
 	*out = reg == 0x44 ? map->mux : map->div;
 	return ++reads == read_fail ? -EIO : 0;
 }
-static int __clk_is_enabled(struct clk *c) { return busy == c->id; }
+#ifdef OCT_CLOCK_OUTPUT_TEST
+static int fault, enables, drops, live;
+static int clk_prepare_enable(struct clk *c)
+{
+	assert(c == &b && half && second && !live && writes == 2);
+	enables++;
+	if (fault == 1) return -EIO;
+	live = 1;
+	top.mux &= ~0x30U;
+	if (fault == 2) top.mux |= 0x10;
+	return 0;
+}
+static void clk_disable_unprepare(struct clk *c)
+{
+	assert(c == &b && live && writes == 2);
+	drops++;
+	live = 0;
+	if (fault != 3) top.mux |= 0x30;
+}
+#endif
+static int __clk_is_enabled(struct clk *c)
+{
+#ifdef OCT_CLOCK_OUTPUT_TEST
+	if (live) return !(fault == 4 && c == &b);
+#endif
+	return busy == c->id;
+}
 static struct clk *__clk_get_hw(struct clk *c) { return c; }
 static int clk_hw_is_prepared(struct clk *c) { return busy == 10+c->id; }
 static struct clk *clk_get_parent(struct clk *c)
@@ -68,6 +94,9 @@ static void reset(void)
 	top = (struct regmap){0xa5a00030, 0xdead0707};
 	writes = fail = skip = read_fail = reads = busy = bad_round = wrong_cache = 0;
 	second = half = false;
+#ifdef OCT_CLOCK_OUTPUT_TEST
+	fault = enables = drops = live = 0;
+#endif
 }
 static void check(int expected, int count)
 {
@@ -83,7 +112,23 @@ int main(void)
 		reset(); fail=i; check(i<3 ? -EIO : -EUCLEAN, i==1 ? 2 : 4);
 		reset(); skip=i; check(i<3 ? -ERANGE : -EUCLEAN, i==1 ? 2 : i==3 ? 3 : 4);
 	}
+#ifdef OCT_CLOCK_OUTPUT_TEST
+	for (int i=1; i<=4; i++) {
+		reset(); fault=i;
+		check(i==1 ? -EIO : i==3 ? -EUCLEAN : -ERANGE, i==3 ? 2 : 4);
+		assert(enables == 1 && drops == (i != 1) && !live);
+	}
+	for (int i=7;i<=12;i++) {
+		reset(); read_fail=i; check(i<=8 ? -EIO : -EUCLEAN, i==9 || i==10 ? 2 : 4);
+		assert(enables == 1 && drops == 1 && !live);
+	}
+	puts("PASS output clock model: paired gating, stale gate hold, read errors, balanced release");
+#endif
+#ifdef OCT_CLOCK_OUTPUT_TEST
+	for (int i=1;i<=6;i++) {
+#else
 	for (int i=1;i<=8;i++) {
+#endif
 		reset(); read_fail=i; check(i>6 ? -EUCLEAN : -EIO, i<=2 ? 0 : i<=4 ? 2 : 4);
 	}
 	for (int i=1;i<=5;i++) { reset(); wrong_cache=i; check(-ERANGE,0); }

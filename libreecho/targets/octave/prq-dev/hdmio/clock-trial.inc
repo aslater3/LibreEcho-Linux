@@ -33,6 +33,31 @@ static int oct_match(struct oct_trial *t, bool second, bool half)
 	return 0;
 }
 
+#ifdef OCT_CLOCK_OUTPUT_TEST
+/* DIV4B is a child of DIV4. A single clock reference enables both.
+ * Never reparent a live or unverified clock pair. No AFE access. */
+static int oct_output_trial(struct oct_trial *t)
+{
+	unsigned int mux, div;
+	int rc = clk_prepare_enable(t->b);
+
+	if (!rc) {
+		if (regmap_read(t->top, 0x44, &mux) || regmap_read(t->top, 0x4c, &div))
+			rc = -EIO;
+		else if ((mux & 0x30) || !(mux & (1U << 16)) ||
+			 (div & 0xffff) != 0x070f ||
+			 !__clk_is_enabled(t->m) || !__clk_is_enabled(t->b) ||
+			 !clk_is_match(clk_get_parent(t->sel), t->aud2) ||
+			 clk_get_rate(t->sel) != 196608000UL ||
+			 clk_get_rate(t->m) != 12288000UL ||
+			 clk_get_rate(t->b) != 1536000UL)
+			rc = -ERANGE;
+		clk_disable_unprepare(t->b);
+	}
+	return oct_match(t, true, true) ? -EUCLEAN : rc;
+}
+#endif
+
 static int oct_roundtrip(struct oct_trial *t)
 {
 	int rc = oct_match(t, false, false), restore = 0;
@@ -49,6 +74,13 @@ static int oct_roundtrip(struct oct_trial *t)
 		rc = clk_set_parent(t->sel, t->aud2);
 		if (!rc)
 			rc = oct_match(t, true, true);
+#ifdef OCT_CLOCK_OUTPUT_TEST
+		if (!rc) {
+			rc = oct_output_trial(t);
+			if (rc == -EUCLEAN)
+				return rc;
+		}
+#endif
 		/* Even a failed setter may have changed hardware. */
 		restore = clk_set_parent(t->sel, t->aud1);
 	}
@@ -105,7 +137,12 @@ static ssize_t octave_clock_trial_store(struct device *dev, struct device_attrib
 	struct oct *o = dev_get_drvdata(dev);
 	int rc = -EPERM;
 
-	if (!capable(CAP_SYS_RAWIO) || !sysfs_streq(buf, "gated-roundtrip"))
+#ifdef OCT_CLOCK_OUTPUT_TEST
+	const char *request = "muted-clock-output";
+#else
+	const char *request = "gated-roundtrip";
+#endif
+	if (!capable(CAP_SYS_RAWIO) || !sysfs_streq(buf, request))
 		return -EPERM;
 	mutex_lock(&o->lock);
 	if (!oct_trial_used && level(o) == 0 && !safe(o) &&
@@ -116,7 +153,11 @@ static ssize_t octave_clock_trial_store(struct device *dev, struct device_attrib
 			hold_reset(o->reset);
 			rc = -EUCLEAN;
 		}
+#ifdef OCT_CLOCK_OUTPUT_TEST
+		dev_info(dev, "muted-clock-output rc=%d playback=0\n", rc);
+#else
 		dev_info(dev, "gated clock roundtrip rc=%d playback=0\n", rc);
+#endif
 	}
 	mutex_unlock(&o->lock);
 	if (rc)
