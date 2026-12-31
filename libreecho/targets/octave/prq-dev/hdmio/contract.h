@@ -20,7 +20,7 @@
 /* The only entry policy in this revision. No parameter can override it. */
 static inline int oct_activation_gate(void) { return -EPERM; }
 struct oct_observer {
-	unsigned int base, last, samples, moved, terminal;
+	unsigned int base, last, samples, moved, terminal, elapsed_ms;
 };
 /* Fixed S16_LE zero ring, 16-byte alignment, wholly inside 32-bit DMA. */
 static inline int oct_ring_valid(const unsigned char *p, unsigned int bytes,
@@ -76,11 +76,12 @@ static inline int oct_observe(struct oct_observer *s, unsigned int cur,
 {
 	if (s->terminal)
 		return -ESHUTDOWN;
-	if (!safety_fresh_and_safe) {
+	if (safety_fresh_and_safe != 1) {
 		s->terminal = 1;
 		return -EPERM;
 	}
-	if (elapsed_ms >= OCT_MAX_MS || s->samples >= OCT_MAX_POLLS) {
+	if (elapsed_ms < s->elapsed_ms || elapsed_ms >= OCT_MAX_MS ||
+	    s->samples >= OCT_MAX_POLLS) {
 		s->terminal = 1;
 		return -ETIMEDOUT;
 	}
@@ -92,6 +93,7 @@ static inline int oct_observe(struct oct_observer *s, unsigned int cur,
 	}
 	if (s->samples && cur != s->last)
 		s->moved = 1;
+	s->elapsed_ms = elapsed_ms;
 	s->last = cur;
 	++s->samples;
 	return 0;

@@ -39,6 +39,12 @@ int main(void)
 		assert(oct_ring_valid(ring, sizeof(ring), 0x1000) == -EILSEQ);
 		ring[i] = 0;
 	}
+	assert(oct_observe(&s, 0x1000, 0, -EIO) == -EPERM);
+	assert(oct_observe(&s, 0x1000, 0, 1) == -ESHUTDOWN);
+	s = (struct oct_observer){ .base = 0x1000 };
+	assert(!oct_observe(&s, 0x1000, 3, 1));
+	assert(oct_observe(&s, 0x100c, 2, 1) == -ETIMEDOUT && !s.moved);
+	s = (struct oct_observer){ .base = 0x1000 };
 	assert(!oct_observe(&s, 0x1000, 0, 1));
 	assert(!oct_observe(&s, 0x100c, 1, 1) && s.moved);
 	assert(!oct_observe(&s, 0x1000, 2, 1)); /* ring wrap */

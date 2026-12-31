@@ -73,6 +73,22 @@ On any error stop; `-EUCLEAN` means restoration or safety is not confirmed.
 Do not retry. Preserve logs and use the reviewed rollback if required.
 `test-trial.c` injects failures in the transaction, not the physical gates.
 
+## Stop transaction (unlinked, no hardware provider)
+
+`shutdown.c` models only the HDMIO memory-interface stop. With exclusive
+ownership and the ring and clocks already pinned, clear CON0 bit 0 even if
+late, require disable readback, independent transfer drain and a second
+readback before the absolute deadline. The caller must serialize all paths.
+The poll cap bounds attempts even with a frozen clock, not callback duration.
+Failure permanently quarantines the transaction: do not release the ring or
+clocks. `OCT_DRAINED` alone does not authorize serializer or clock teardown.
+
+The MT8167 comparison STOP/SUSPEND clears bit 0 but does not establish an
+outstanding-read fence. No physical `drained` implementation is supplied.
+Neither a stationary cursor nor the enable bit proves the last read retired.
+Keep activation blocked. `check.py` exercises simulated faults and compiles
+the same transaction against the ARM64 kernel without linking it.
+
 ## Evidence and unresolved safety gates
 
 Reviewed local sources:

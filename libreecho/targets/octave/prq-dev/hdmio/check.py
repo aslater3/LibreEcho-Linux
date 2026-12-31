@@ -30,6 +30,9 @@ with tempfile.TemporaryDirectory(prefix='.check-', dir=here) as tmp:
     run(['gcc', '-std=c11', '-Wall', '-Wextra', '-Werror', '-fsanitize=address,undefined',
          '-fno-sanitize-recover=all', '-o', tmp / 'trial-test', here / 'test-trial.c'])
     run([tmp / 'trial-test'])
+    run(['gcc', '-std=c11', '-Wall', '-Wextra', '-Werror', '-fsanitize=address,undefined',
+         '-fno-sanitize-recover=all', '-o', tmp / 'stop-test', here / 'test-stop.c'])
+    run([tmp / 'stop-test'])
     # Reuse the real generated kernel command, relocating every output and
     # replacing only source/object identity. Never invoke make in shared trees.
     record = out / 'certs/.system_keyring.o.cmd'
@@ -53,6 +56,7 @@ with tempfile.TemporaryDirectory(prefix='.check-', dir=here) as tmp:
               '-DKBUILD_BASENAME="octave_hdmio"', '-Werror',
               '-o', str(tmp / 'octave-hdmio.o'), str(here / 'octave-hdmio.c')]
     run(clean, cwd=out, env=env)
+    run(clean[:-2] + [str(tmp / 'shutdown.o'), str(here / 'shutdown.c')], cwd=out, env=env)
     audit = tmp / 'clock-audit.o'
     builtin = [arg for arg in clean[:-2] if arg != '-DMODULE']
     run(builtin + [str(audit), str(here / 'clock-audit.c')], cwd=out, env=env)
