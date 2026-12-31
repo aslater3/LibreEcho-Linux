@@ -1,0 +1,15 @@
+// SPDX-License-Identifier: GPL-2.0
+// Diagnostic RX only. No Zigbee reset, SWCLK, TX, RTS or CTS configuration.
+/ { aliases { serial2 = &uart2; }; };
+&pio {
+    octave_zb_rx: octave-zb-rx {
+        pins-rx { pinmux = <0x2201>; bias-pull-up; };
+    };
+};
+&uart2 {
+    pinctrl-names = "default";
+    pinctrl-0 = <&octave_zb_rx>;
+    /delete-property/ dmas;
+    /delete-property/ dma-names;
+    status = "okay";
+};
