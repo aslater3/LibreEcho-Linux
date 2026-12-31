@@ -137,6 +137,24 @@ v34 driver's 40960-byte bound. Do not substitute the v34 driver or just
 raise its buffer limit. Verify SPI sequencing, revision and packet layout,
 privacy state and clock ownership before live use. No FPGA upload here.
 
+## PRQ ADC supply ordering (offline)
+
+`python3 -B check_stock_adc.py /private/mmcblk0.img` uses Unicorn 2.1.4
+and the same pinned stock backup. The I2C probe at Image offset 0x5a00ec
+looks up `reset-adc-regulator`, locks the adapter, calls regulator enable,
+requests 1000–1100 us, unlocks, then requests 10000–11000 us before reading
+`adc-num` and selecting the codec DAI. The DT startup delay belongs to the
+regulator provider; the two driver waits are separate. Neither elapsed time
+nor physical supply transitions are measured. Shared regulator references
+need not produce a second GPIO edge.
+
+With a failed lookup, selection and registration are still attempted. A
+failed enable unlocks but skips `adc-num`: the zero-initialized object selects
+A even on the B trial. Registration is mocked successful, not evidence of a
+responsive ADC. Do not copy these failure paths. Require valid supply, privacy,
+unique converter identity and readback before accepting either device. No
+physical GPIO, privacy, I2C or capture operations occur in this test.
+
 ## PRQ privacy readback (offline)
 
 Run `python3 -B check_stock_privacy.py /private/mmcblk0.img` with Unicorn
