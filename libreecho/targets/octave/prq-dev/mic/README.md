@@ -137,6 +137,21 @@ v34 driver's 40960-byte bound. Do not substitute the v34 driver or just
 raise its buffer limit. Verify SPI sequencing, revision and packet layout,
 privacy state and clock ownership before live use. No FPGA upload here.
 
+## PRQ privacy readback (offline)
+
+Run `python3 -B check_stock_privacy.py /private/mmcblk0.img` with Unicorn
+2.1.4. The pinned stock kernel and MT8167 port have the same 46 input-enable
+rows; both skip GPIO74–99. This does not prove GPIO87 is electrically valid.
+The stock `state` show path uses the active-low flag: raw low reports 1 and
+raw high reports 0. A simulated negative GPIO read also reports 0 because
+this path tests nonzero. Do not copy that behavior: a failed read is unknown
+and must block capture. No physical read error was established.
+
+The PRQ lamp-on and lamp-off snapshots both showed GPIO87 low and GPIO2
+low. Do not infer privacy release from a lamp or use the separate GPIO119
+high-Z pinctrl group as a substitute for the state signal. No capture,
+state change or GPIO request is performed by the verifier.
+
 ## SPI transfer contract (stock Image offsets, not live MMIO)
 
 The stock helper at 0x5a7758 requests 8 bits and 100 MHz, not proof of
