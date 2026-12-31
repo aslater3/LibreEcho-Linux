@@ -97,6 +97,13 @@ no JSON. It consumes exactly the requested frame bound; extra bytes are ignored.
 Blocking stdin is not wall-time bounded; use an external timeout if the offline
 producer might stall. Do not connect it to a live capture without separate consent.
 
+Append `--lane-check` to select schema 2. `ac_rms_fs` is normalized RMS
+with each lane's own DC mean removed (not a frequency filter). Bit j of
+`duplicate_mask` means lane j matched this lane byte-for-byte throughout
+all requested frames, excluding itself. Shared silence also matches. A stuck
+nonzero word can have high ordinary RMS but zero AC RMS. Neither variation
+nor uniqueness proves a physical microphone. Default schema 1 is unchanged.
+
 ## Reproduce the offline gate
 
 Run `make -f Makefile -C libreecho/targets/octave/prq-dev/mic test` from the

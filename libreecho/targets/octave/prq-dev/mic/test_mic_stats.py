@@ -69,6 +69,32 @@ class AggregateTests(unittest.TestCase):
             self.assertEqual(p.returncode, 2)
             self.assertEqual(p.stdout, b'')
 
+    def test_lane_check(self):
+        for width in (2, 3, 4):
+            full = 1 << (8 * width - 1)
+            def frame(i):
+                # Equal RMS but opposite phase; lane 15 copies 0 until the last frame.
+                v = full - 4 + (i % 2) * 2
+                values = [v, full - 3, -v, v] + [0]*11 + [v - (i == 1023)]
+                return b''.join(x.to_bytes(width, 'little', signed=True) for x in values)
+            data = b''.join(frame(i) for i in range(1024))
+            cmd = PREFIX + [BINARY, '16', '1024', f's{8*width}le', '--lane-check']
+            result = subprocess.run(cmd, input=data, capture_output=True, timeout=5)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            report = json.loads(result.stdout)
+            self.assertEqual(report['schema'], 2)
+            lanes = report['channels']
+            self.assertGreater(lanes[1]['rms_fs'], .99)
+            self.assertEqual(lanes[1]['ac_rms_fs'], 0)
+            self.assertAlmostEqual(lanes[0]['ac_rms_fs'], 1/full, delta=1e-12)
+            self.assertEqual(lanes[0]['duplicate_mask'], 1 << 3)
+            self.assertEqual(lanes[3]['duplicate_mask'], 1)
+            self.assertEqual(lanes[2]['duplicate_mask'], 0)
+            self.assertEqual(lanes[15]['duplicate_mask'], 0)
+            self.assertEqual(lanes[4]['duplicate_mask'], sum(1 << i for i in range(5,15)))
+            short = subprocess.run(cmd, input=data[:-1], capture_output=True, timeout=5)
+            self.assertEqual((short.returncode, short.stdout), (1, b''))
+
     def test_frame_bound(self):
         p = self.run_pcm(data=bytes(8192))
         self.assertEqual(json.loads(p.stdout)['frames'], 1024)
