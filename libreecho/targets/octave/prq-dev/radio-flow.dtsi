@@ -1,0 +1,7 @@
+// SPDX-License-Identifier: GPL-2.0
+// Optional PRQ lab include AFTER radio-rx.dtsi. RTS is an OUTPUT at mux time.
+// No TX pin, reset, SWCLK, firmware change or automatic probe.
+&octave_zb_rx {
+    pins-cts { pinmux = <0x0501>; };
+    pins-rts { pinmux = <0x0601>; };
+};
