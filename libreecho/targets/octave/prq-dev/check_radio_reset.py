@@ -1,0 +1,50 @@
+#!/usr/bin/env python3
+# SPDX-License-Identifier: GPL-2.0-only
+"""Offline host tests and isolated ARM64 object compile; no Kbuild writes."""
+import os
+from pathlib import Path
+import shlex
+import subprocess
+import tempfile
+
+here = Path(__file__).resolve().parent
+out = Path(os.environ['OCTAVE_KERNEL_OUT']).resolve()
+tools = Path(os.environ['OCTAVE_TOOLS']).resolve()
+env = os.environ.copy()
+env['PATH'] = str(tools / 'usr/bin') + ':' + env['PATH']
+env['LD_LIBRARY_PATH'] = str(tools / 'usr/lib/x86_64-linux-gnu')
+
+def run(args, **kwargs):
+    print('+', shlex.join(map(str, args)), flush=True)
+    subprocess.run(list(map(str, args)), check=True, **kwargs)
+
+# All generated files stay under the authorized diagnostic directory.
+with tempfile.TemporaryDirectory(prefix='.check-', dir=here) as tmp:
+    tmp = Path(tmp)
+    run(['gcc', '-std=c11', '-Wall', '-Wextra', '-Werror', '-fsanitize=address,undefined',
+         '-fno-sanitize-recover=all', '-o', tmp / 'test', here / 'test-radio-reset.c'])
+    run([tmp / 'test'])
+    # Reuse the real generated kernel command, relocating every output and
+    # replacing only source/object identity. Never invoke make in shared trees.
+    record = out / 'certs/.system_keyring.o.cmd'
+    cmd = record.read_text().splitlines()[0].split(' := ', 1)[1].split(';', 1)[0]
+    args = shlex.split(cmd)
+    clean = []
+    skip = False
+    for arg in args:
+        if skip:
+            skip = False
+            continue
+        if arg == '-o':
+            skip = True
+            continue
+        if arg.startswith('-Wp,-MMD,') or arg.startswith('-DKBUILD_'):
+            continue
+        if arg.endswith('/certs/system_keyring.c'):
+            continue
+        clean.append(arg)
+    clean += ['-DMODULE', '-DKBUILD_MODNAME="octave_radio_reset"',
+              '-DKBUILD_BASENAME="octave_radio_reset"', '-Werror',
+              '-o', str(tmp / 'radio-reset.o'), str(here / 'radio-reset.c')]
+    run(clean, cwd=out, env=env)
+    run(['aarch64-linux-gnu-nm', '-u', tmp / 'radio-reset.o'], env=env)
