@@ -1,8 +1,28 @@
-# OCTAVE PRQ microphone boundary — offline development only
+# OCTAVE PRQ microphone boundary — development diagnostics
 
-Status: **PARTIAL / HARDWARE PORT BLOCKED**, not a functioning microphone driver.
-No devices were accessed, no capture was opened, and no recordings or proprietary
-assets are included. Nothing is applied to the existing kernel/board source.
+Status: **FPGA identification verified; microphone capture unproven.** No
+recordings or proprietary assets are included. The earlier offline findings
+below describe the initial analysis, not a production capture driver.
+
+## Physical PRQ observations (ID12)
+
+With the 12 MHz request and manual configuration CS, the one-shot test saw
+CDONE and revision 209, then asserted reset. Five SPI transactions completed
+without controller errors. The requested frequency is not a scope measurement.
+
+`adc_idle.c --idle` (compile as a standalone program) checks the PRQ board,
+kernel, controller path and mute guard. Run only with exclusive access and no
+other ADC clients. It queries GPIO line metadata, not levels. It targets only
+I2C0 0x4c/0x4d with register-pointer plus single-byte reads, never changes the
+page or requests a GPIO, and returns nonzero for incomplete reads. Do not use
+I2C1 0x4c: it belongs to the speaker codec.
+
+Both page-select reads returned ENXIO with the FPGA reset. This does not prove
+missing converters. Stock board15.dts lines 1816–1834 and 2677–2684 tie both
+converters to one active-high GPIO2 supply with a 10000 us startup delay.
+Linux reported GPIO2 as unclaimed output, GPIO87 as unclaimed input, and GPIO14
+owned by the mute key. Key state is not the privacy latch. Establish the actual
+GPIO2 level and privacy status before any separately reviewed power test.
 
 ## Source-grounded hardware map
 
