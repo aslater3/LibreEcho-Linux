@@ -12,7 +12,7 @@ without controller errors. The requested frequency is not a scope measurement.
 
 `adc_idle.c --idle` (compile as a standalone program) checks the PRQ board,
 kernel, controller path and mute guard. Run only with exclusive access and no
-other ADC clients. It queries GPIO line metadata, not levels. It targets only
+other ADC clients. It checks GPIO metadata and the PRQ pad snapshot. It targets only
 I2C0 0x4c/0x4d with register-pointer plus single-byte reads, never changes the
 page or requests a GPIO, and returns nonzero for incomplete reads. Do not use
 I2C1 0x4c: it belongs to the speaker codec.
@@ -23,6 +23,15 @@ converters to one active-high GPIO2 supply with a 10000 us startup delay.
 Linux reported GPIO2 as unclaimed output, GPIO87 as unclaimed input, and GPIO14
 owned by the mute key. Key state is not the privacy latch. Establish the actual
 GPIO2 level and privacy status before any separately reviewed power test.
+
+The idle reader vetoes bus access unless GPIO2 and GPIO15 are GPIO outputs
+latched and sampled high, and GPIO87 is a GPIO input sampled high with its
+observed low latch. A low latch on an input is not the input level. Missing,
+malformed or unexpected snapshots fail closed. Recheck before each transfer;
+abort the pair on first error. This is not continuous privacy enforcement:
+state may change between the check and ioctl. Never power or capture based
+on this snapshot. `test_adc_idle.c` substitutes the bus open and pad source;
+pass a saved blocked pad snapshot to replay without accessing a device.
 
 ## Source-grounded hardware map
 
