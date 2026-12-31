@@ -137,6 +137,27 @@ v34 driver's 40960-byte bound. Do not substitute the v34 driver or just
 raise its buffer limit. Verify SPI sequencing, revision and packet layout,
 privacy state and clock ownership before live use. No FPGA upload here.
 
+## Dormant supply-only trial
+
+`adc_supply.c` is not in Kbuild and has no board binding or trigger. It models
+one shared, initially off, exclusively owned fixed rail on PRQ I2C0. It takes
+one enable reference, not one per ADC. Provider startup delay, short locked
+wait and longer unlocked wait are distinct. Upper timing limits are lab
+rejection criteria, not hard deadlines or measured rail timing. No transfer,
+converter configuration, FPGA upload or capture is performed.
+
+A future owner must verify the physical adapter and fixed-regulator topology
+(including no recursive bus dependency), retain resources across cancellation,
+and independently establish continuous privacy enforcement. Guard callbacks
+are checkpoints only. GPIO87 did not track lamp changes; no safe provider is
+available yet. Never infer an inactive rail from regulator bookkeeping alone.
+On failed enable do not drop an unowned reference. On disable failure or
+unverified shutdown retain ownership for recovery, never retry the trial.
+
+`make test` runs the mock lifecycle. Set `OCTAVE_KERNEL_OUT` and `OCTAVE_TOOLS`
+to prepared kernel and tool roots then run `python3 -B check_adc_supply.py`
+for sanitizer and isolated ARM64 object checks.
+
 ## PRQ ADC supply ordering (offline)
 
 `python3 -B check_stock_adc.py /private/mmcblk0.img` uses Unicorn 2.1.4
