@@ -200,6 +200,23 @@ low. Do not infer privacy release from a lamp or use the separate GPIO119
 high-Z pinctrl group as a substitute for the state signal. No capture,
 state change or GPIO request is performed by the verifier.
 
+## SPI capture transport versus microphone identity
+
+Run `python3 -B check_stock_pcm.py /private/mmcblk0.img` with Unicorn 2.1.4.
+The pinned SPI PCM open callback (0x5a7330, not the stereo callback at
+0x5a6be0) selects nine packed S24_3LE channels, matching the SPI Capture DAI.
+The hardware mask permits 16/48/96 kHz, not the additional 8 kHz in the
+constraint list. No actual rate, useful bit depth, lane role or electrical
+activity is established. At the 12 MHz identification ceiling even ideal full
+packets at 96 kHz would exceed capacity (20,776,500 bit/s). Do not infer a
+streaming clock from successful configuration.
+
+`v209_pcm.h` reduces a complete SPI packet to internal per-lane statistics.
+It excludes the status prefix and padding, requires revision 209, and clears
+results on invalid input. Never expose packet-level statistics directly:
+single-frame sums would disclose samples. No driver or user-facing interface
+is attached. `make test` covers each payload length and signed extremes.
+
 ## SPI transfer contract (stock Image offsets, not live MMIO)
 
 The stock helper at 0x5a7758 requests 8 bits and 100 MHz, not proof of

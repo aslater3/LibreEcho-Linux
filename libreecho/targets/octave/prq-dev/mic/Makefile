@@ -12,6 +12,8 @@ test: mic_stats.host
 	  $(CC) $(CFLAGS) -D_GNU_SOURCE test_adc_idle.c -o "$$t"; "$$t"
 	@set -e; t=$$(mktemp); trap 'rm -f "$$t"' EXIT; \
 	  $(CC) $(CFLAGS) test_adc_supply.c -o "$$t"; "$$t"
+	@set -e; t=$$(mktemp); trap 'rm -f "$$t"' EXIT; \
+	  $(CC) $(CFLAGS) test_v209_pcm.c -o "$$t"; "$$t"
 overlay: octave-mic-quarantine.dtbo
 octave-mic-quarantine.dtbo: octave-mic-quarantine.dtso
 	$(DTC) -I dts -O dtb -o $@ $<
