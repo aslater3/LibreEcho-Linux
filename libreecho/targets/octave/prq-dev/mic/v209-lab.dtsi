@@ -1,0 +1,32 @@
+// SPDX-License-Identifier: GPL-2.0-only
+// Lab fixture, NOT a production include. No ADC or privacy GPIO ownership.
+&pio {
+	v209_low: v209-low {
+		pins-cs { pinmux = <0x3000>; output-low; };
+		pins-data { pinmux = <0x3101 0x3201 0x3301>; bias-disable; drive-strength = <4>; };
+	};
+	v209_high: v209-high {
+		pins-cs { pinmux = <0x3000>; output-high; };
+		pins-data { pinmux = <0x3101 0x3201 0x3301>; bias-disable; drive-strength = <4>; };
+	};
+	v209_bus: v209-bus {
+		pins-spi { pinmux = <0x3001 0x3101 0x3201 0x3301>; bias-disable; drive-strength = <4>; };
+	};
+};
+&spi {
+	status = "okay";
+	fpga@0 {
+		compatible = "libreecho,octave-v209-lab";
+		reg = <0>;
+		spi-cpol;
+		spi-cpha;
+		spi-max-frequency = <100000000>;
+		reset-gpios = <&pio 18 1>;
+		cdone-gpios = <&pio 99 0>;
+		pinctrl-names = "select-low", "select-high", "spi-bus";
+		pinctrl-0 = <&v209_low>;
+		pinctrl-1 = <&v209_high>;
+		pinctrl-2 = <&v209_bus>;
+		status = "disabled";
+	};
+};

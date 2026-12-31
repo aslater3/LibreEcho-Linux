@@ -1,0 +1,3 @@
+# SPDX-License-Identifier: GPL-2.0-only
+# Standalone lab build only; not included by the board kernel.
+obj-m += octave-v209-lab.o
