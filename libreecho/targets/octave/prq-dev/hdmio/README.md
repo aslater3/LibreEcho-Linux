@@ -54,6 +54,25 @@ four muxes. Enabling it for a supposedly passive test can change clocks via
 `of_clk_set_defaults` before driver probe. Do not enable it for inspection.
 The I2S4 selector's current parent is not established by those assignments.
 
+## Separate gated clock experiment (not in the default build)
+
+`clock-trial.inc` is an opt-in lab fragment for the muted CS42526 driver,
+not the HDMIO module. In a disposable reviewed tree only, place it beside
+the codec source, include it after `DEVICE_ATTR_RO(octave_guard)` and add
+`&dev_attr_octave_clock_trial.attr` before the attribute list terminator.
+It never runs at boot. The one-shot requires a privileged manual request,
+zero level, codec power-down, amp off, mute and no reported thermal/fault
+condition. Keep the AFE disabled and exclude other clock users. The local
+codec lock does not reserve shared clocks against other drivers.
+
+The initial configuration must match the PRQ snapshot and both DIV4 gates
+must be off. DIV4 changes from /8 to /16 **before** selecting AUD2, keeping
+DIV4B at /8. The test checks TOPCKGEN fields and CCF rates, then restores
+AUD1 before returning DIV4 to /8. No output clock, DMA or PCM is enabled.
+On any error stop; `-EUCLEAN` means restoration or safety is not confirmed.
+Do not retry. Preserve logs and use the reviewed rollback if required.
+`test-trial.c` injects failures in the transaction, not the physical gates.
+
 ## Evidence and unresolved safety gates
 
 Reviewed local sources:
