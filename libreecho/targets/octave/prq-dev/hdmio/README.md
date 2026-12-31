@@ -23,6 +23,22 @@ would have to provide genuinely fresh safety and monotonic time; these are
 synthetic inputs in the host test, not an actual safety interlock or watchdog.
 There is no DMA allocation, programming, IRQ handler or hardware timer here.
 
+## Disabled baseline and proposed geometry
+
+Run `python3 -B check_afe.py stock-prq.dtb packed.dtb` against the PRQ
+reference and the extracted diagnostic tree. The 0.15 flow build has a
+disabled MT8516 AFE node, no SRAM resource there and no ALSA PCM. The
+checker validates the primary window, interrupt and named clock references
+using the modern topckgen IDs, not the stock numeric IDs. Passing does not
+prove clock rates, power domains, exclusive ownership or runtime binding.
+
+`oct_silent_layout` models the MT8167 comparison driver's mode 1 for S16:
+three parallel pairs, fourth lane zero, 256fs MCLK and 32fs BCLK per lane.
+Two 128-frame periods are a lab choice. The inclusive end and 32-bit bounds
+are geometry checks, not proof that memory belongs to the device. No register
+programming or activation path consumes these values. The renderer's 24-bit
+internal codes are not valid input to this silent-only model.
+
 ## Evidence and unresolved safety gates
 
 Reviewed local sources:

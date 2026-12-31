@@ -8,8 +8,25 @@ int main(void)
 {
 	unsigned char ring[OCT_BYTES] = {0};
 	struct oct_observer s = { .base = 0x1000 };
+	struct oct_layout l;
 	unsigned int i;
 	assert(oct_activation_gate() == -EPERM);
+	assert(!oct_silent_layout(&l, ring, sizeof(ring), 0xfffff400ULL,
+				  12288000, 1536000, 48000));
+	assert(l.base == 0xfffff400U && l.end == 0xffffffffU);
+	assert(l.frame_bytes == 12 && l.frames_per_period == 128);
+	assert(l.lane_pairs[0] == 0 && l.lane_pairs[1] == 1 &&
+	       l.lane_pairs[2] == 2 && l.lane_pairs[3] == 4);
+	assert(oct_silent_layout(&l, ring, sizeof(ring), 0x1000,
+				 12288000, 4608000, 48000) == -ERANGE);
+	assert(!l.base && !l.end && !l.frame_bytes && !l.frames_per_period);
+	assert(oct_silent_layout(&l, ring, sizeof(ring), 0x1000,
+				 11289600, 1536000, 48000) == -ERANGE);
+	assert(oct_silent_layout(&l, ring, sizeof(ring), 0x1000,
+				 12288000, 1536000, 44100) == -ERANGE);
+	assert(oct_silent_layout(&l, ring, sizeof(ring), 0,
+				 12288000, 1536000, 48000) == -ERANGE);
+	puts("PASS: three stereo lanes, clock mismatch rejection, inclusive DMA end");
 	assert(!oct_ring_valid(ring, sizeof(ring), 0x1000));
 	assert(oct_ring_valid(0, sizeof(ring), 0x1000) == -EINVAL);
 	assert(oct_ring_valid(ring, sizeof(ring)-1, 0x1000) == -EINVAL);
@@ -17,6 +34,8 @@ int main(void)
 	assert(oct_ring_valid(ring, sizeof(ring), 0xfffffff0ULL) == -EINVAL);
 	for (i = 0; i < sizeof(ring); ++i) {
 		ring[i] = 1;
+		assert(oct_silent_layout(&l, ring, sizeof(ring), 0x1000,
+					 12288000, 1536000, 48000) == -EILSEQ);
 		assert(oct_ring_valid(ring, sizeof(ring), 0x1000) == -EILSEQ);
 		ring[i] = 0;
 	}

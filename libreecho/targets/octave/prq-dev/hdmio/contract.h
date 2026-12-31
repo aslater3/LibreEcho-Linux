@@ -35,6 +35,38 @@ static inline int oct_ring_valid(const unsigned char *p, unsigned int bytes,
 			return -EILSEQ;
 	return 0;
 }
+/* Offline geometry only. Three synchronous I2S pairs, not a single
+ * six-slot wire. Rates are proposed CCF readbacks, not measurements.
+ */
+struct oct_layout {
+	unsigned int base, end, frame_bytes, frames_per_period, lane_pairs[4];
+};
+static inline int oct_silent_layout(struct oct_layout *layout,
+		const unsigned char *ring, unsigned int bytes, unsigned long long dma,
+		unsigned long mclk, unsigned long bclk, unsigned long lrck)
+{
+	int ret;
+
+	if (!layout)
+		return -EINVAL;
+	*layout = (struct oct_layout){0};
+	ret = oct_ring_valid(ring, bytes, dma);
+	if (ret)
+		return ret;
+	if (!dma || lrck != OCT_RATE || mclk != OCT_RATE * 256U ||
+	    bclk != OCT_RATE * 2U * 16U)
+		return -ERANGE;
+	*layout = (struct oct_layout){
+		.base = (unsigned int)dma,
+		.end = (unsigned int)(dma + bytes - 1U),
+		.frame_bytes = OCT_CHANNELS * 2U,
+		.frames_per_period = OCT_FRAMES / 2U,
+		/* O28/29, O30/31, O32/33, forced zero. */
+		.lane_pairs = {0, 1, 2, 4},
+	};
+	return 0;
+}
+
 /* Pure snapshot observer, not a timer and not a hardware stop mechanism.
  * Caller must supply elapsed monotonic time since activation and a fresh
  * independently verified board safety state on EVERY observation.
