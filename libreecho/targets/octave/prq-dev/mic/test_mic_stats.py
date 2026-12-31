@@ -6,6 +6,21 @@ import pathlib
 import subprocess
 import sys
 import unittest
+import tempfile
+
+if __name__ == '__main__' and len(sys.argv) == 1:
+    # Contract runner has no prebuilt binaries. Preserve explicit QEMU invocations.
+    here = pathlib.Path(__file__).resolve().parent
+    with tempfile.TemporaryDirectory() as tmp:
+        env = os.environ.copy()
+        env.pop('QEMU_USER', None)
+        for name in ('test_sequence', 'test_v209', 'mic_stats'):
+            exe = pathlib.Path(tmp) / name
+            subprocess.run(['cc', '-std=c11', '-O2', '-Wall', '-Wextra', '-Werror',
+                            here / (name + '.c'), '-lm', '-o', exe], check=True)
+            cmd = [sys.executable, '-B', __file__, exe] if name == 'mic_stats' else [exe]
+            subprocess.run(cmd, check=True, env=env, timeout=30)
+    sys.exit(0)
 
 BINARY = str(pathlib.Path(sys.argv.pop(1)).resolve())
 PREFIX = [os.environ['QEMU_USER']] if os.environ.get('QEMU_USER') else []

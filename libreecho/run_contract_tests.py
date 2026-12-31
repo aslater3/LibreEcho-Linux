@@ -57,6 +57,7 @@ TESTS = (
     "tools/libreecho_lidar_dts_contract_test.py",
     "tools/libreecho_musb_isoc_pio_contract_test.py",
     "tools/libreecho_iio_kconfig_contract_test.py",
+    "libreecho/targets/octave/prq-dev/mic/test_mic_stats.py",
 )
 
 
