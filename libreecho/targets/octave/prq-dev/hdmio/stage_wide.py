@@ -15,7 +15,7 @@ for f, digest in [(afe, '7b79beefacfd8cdce26a7432f59bae0c87db952488ad9b25f08733e
                   (codec, 'ff0e01472fa113560ce251a7f4291c9fbb778edaade801ac56d2a02b2961a932')]:
     if f.resolve() != f or f.stat().st_nlink != 1 or sha256(f.read_bytes()).hexdigest() != digest:
         sys.exit('unexpected ROUTE1 source')
-for item in ('wide-driver.inc', 'wide-clock.inc', 'i2s64.c', 'route.h'):
+for item in ('wide-driver.inc', 'wide-clock.inc', 'i2s64.c', 'wide-layout.h', 'route.h'):
     dest = afe.parent/item
     if dest.exists() and (dest.is_symlink() or dest.stat().st_nlink != 1):
         sys.exit('shared file')

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-2.0-only
 /* Post-start observer only. No start operation or hardware provider. */
 #include "shutdown.c"
+#include "wide-layout.h"
 
 struct oct_watch {
 	unsigned int base, samples, last, bytes, wraps;
@@ -10,7 +11,7 @@ struct oct_watch {
 };
 
 /* Observation policy, not an assertion about the physical burst size.
- * At 576000 B/s a 2 ms gap cannot conceal a wrap at nominal rate.
+ * At 1152000 B/s a 2 ms gap cannot conceal a wrap at nominal rate.
  * Compare total progress against the first sample with a bounded allowance
  * for prefetch and sampling jitter, not a whole-frame alignment constraint.
  */
@@ -26,7 +27,7 @@ static int oct_watch_progress(struct oct_watch *w, const struct oct_stop_ops *op
 	unsigned int i, cur, delta, expected, control;
 
 	if (!ops->read || !ops->now_us || !ops->drained || !safe ||
-	    !w->base || (w->base & 15) || w->base > ~0U - (OCT_BYTES - 1))
+	    !w->base || (w->base & 15) || w->base > ~0U - (OCT_WIDE_BYTES - 1))
 		return -EINVAL;
 	for (i = 0; i < OCT_MAX_POLLS; i++) {
 		before = ops->now_us(ctx);
@@ -43,13 +44,13 @@ static int oct_watch_progress(struct oct_watch *w, const struct oct_stop_ops *op
 		if (now < before || now - prev >= OCT_GAP_US ||
 		    now - w->start_us >= OCT_WATCH_US)
 			return -ETIMEDOUT;
-		if (cur < w->base || cur - w->base >= OCT_BYTES)
+		if (cur < w->base || cur - w->base >= OCT_WIDE_BYTES)
 			return -ERANGE;
 		if (!i) {
 			first = now;
 		} else {
-			delta = cur >= w->last ? cur - w->last : OCT_BYTES - (w->last - cur);
-			expected = (now - prev) * (OCT_RATE * OCT_CHANNELS * 2U) / 1000000U;
+			delta = cur >= w->last ? cur - w->last : OCT_WIDE_BYTES - (w->last - cur);
+			expected = (now - prev) * OCT_WIDE_BPS / 1000000U;
 			if (delta > expected + OCT_ALLOW_BYTES)
 				return -ERANGE;
 			w->wraps += cur < w->last;
@@ -59,11 +60,11 @@ static int oct_watch_progress(struct oct_watch *w, const struct oct_stop_ops *op
 		w->samples++;
 		w->last_us = now;
 		prev = now;
-		expected = (now - first) * (OCT_RATE * OCT_CHANNELS * 2U) / 1000000U;
+		expected = (now - first) * OCT_WIDE_BPS / 1000000U;
 		if (w->bytes > expected + OCT_ALLOW_BYTES ||
 		    expected > w->bytes + OCT_ALLOW_BYTES)
 			return -ERANGE;
-		if (w->wraps && w->bytes >= OCT_BYTES && now - first >= 8000)
+		if (w->wraps && w->bytes >= OCT_WIDE_BYTES && now - first >= 8000)
 			return 0;
 	}
 	return -ETIMEDOUT;

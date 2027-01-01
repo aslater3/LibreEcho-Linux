@@ -108,6 +108,28 @@ outstanding-read fence. Do not substitute a readback, stationary cursor,
 period IRQ, delay or undocumented MEMIF monitor bit for transfer completion.
 The physical entry remains blocked until an independent drain is established.
 
+## I2S64 progress and drain qualification
+
+`watch.c` shares the 6144-byte modulus and 24-byte frame with `i2s64.c`.
+Expect 1152000 bytes/s, not the original S16 rate. The host fault matrix
+also rejects a 3072-byte wrap with an otherwise correct byte rate. The
+observer is a short muted trial monitor, not a continuous PCM pointer.
+
+The [MT8516 comparison kernel](https://android.googlesource.com/platform/hardware/bsp/kernel/mediatek/mt8516-v4.4/+/refs/tags/android-o-mr1-iot-release-smart-clock-fcs/drivers/misc/mediatek/)
+does not establish a read-retirement condition in the following paths:
+
+* `base/power/mt8167/mtk_idle.c` derives CG_AUDIO from AUDIO_TOP_CON0
+  (clock gates); `mtk_spm.h` identifies AUDIO_REQ as a wake source.
+* `systracker/Kconfig` describes timeout diagnostics. Read-entry valid
+  fields in `systracker_interface_v2.c` do not establish complete coverage
+  of HDMIO requests or responses still in flight back to the AFE.
+* `emi/submodule/elm_v1.c` reports latency violations, not an HDMIO fence.
+
+Require a documented status or handshake covering the last accepted read
+through response retirement, including internal buffering. Test with a
+pending response after CON0 clears and require the fence to stay busy.
+Do not port another SoC's bus protection bits by offset analogy.
+
 ## Stop transaction (unlinked, no hardware provider)
 
 `shutdown.c` models only the HDMIO memory-interface stop. With exclusive

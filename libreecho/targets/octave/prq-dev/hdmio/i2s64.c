@@ -5,14 +5,12 @@
 #else
 #include <errno.h>
 #endif
-#include "contract.h"
+#include "wide-layout.h"
 
 struct oct_wire {
 	unsigned int rate, mclk, bclk, div, tdm1, tdm2, hdmi, conn, pbuf;
 	unsigned int top3, pad, mode, fmt, misc, clock;
 };
-#define OCT_WIDE_FRAME (OCT_CHANNELS * 4U)
-#define OCT_WIDE_BYTES (OCT_FRAMES * OCT_WIDE_FRAME)
 
 int oct_i2s64_validate(const struct oct_wire *w, const unsigned char *ring,
 		       unsigned int bytes, unsigned long long dma);

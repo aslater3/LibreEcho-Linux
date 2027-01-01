@@ -7,7 +7,7 @@
 #endif
 #define BASE 0x42000000U
 struct sim {
-	unsigned int step, burst, n, clears, fail, unsafe, stalled, backwards;
+	unsigned int rate, ring, step, burst, n, clears, fail, unsafe, stalled, backwards;
 	int no_drain, bad_clear, absent, invalid, skip, dropped, late, rewind;
 	unsigned long long us;
 };
@@ -29,9 +29,9 @@ static int rd(void *ctx, unsigned int reg, unsigned int *value)
 	assert(reg == OCT_HDMI_CUR && !s->clears);
 	if (++s->n == s->fail) return -EIO;
 	s->us += s->step;
-	*value = BASE + (s->stalled ? 0 : (s->us * 576 / 1000 / s->burst * s->burst) % OCT_BYTES);
+	*value = BASE + (s->stalled ? 0 : (s->us * s->rate / 1000 / s->burst * s->burst) % s->ring);
 	if (s->backwards && s->n == 3) *value = BASE + 32;
-	if (s->invalid) *value = BASE + OCT_BYTES;
+	if (s->invalid) *value = BASE + 6144U;
 	if (s->skip) *value = 0;
 	if (s->late) s->us += OCT_STOP_US;
 	return 0;
@@ -43,13 +43,15 @@ static void check(struct sim s, int progress, int stop)
 {
 	struct oct_watch w = { .base = BASE };
 	struct oct_stop_ops ops = {clear, rd, drain, now};
+	if (!s.rate) s.rate = 1152;
+	if (!s.ring) s.ring = 6144;
 	if (!s.burst) s.burst = 16;
 	if (!s.step) s.step = 250;
 	if (s.absent) ops.drained = NULL;
 	assert(oct_watch_stop(&w, &ops, safe, &s) == (stop ? stop : progress));
 	assert(w.progress_rc == progress && w.stop_rc == stop);
 	assert(w.stop == (stop ? OCT_QUARANTINE : OCT_DRAINED));
-	if (!progress) assert(w.wraps && w.bytes >= OCT_BYTES);
+	if (!progress) assert(w.wraps && w.bytes >= 6144);
 	assert(oct_watch_stop(&w, &ops, safe, &s) == -ESHUTDOWN && s.clears == 1);
 }
 int main(void)
@@ -60,6 +62,10 @@ int main(void)
 		check((struct sim){.unsafe=i}, -EPERM, 0);
 		check((struct sim){.fail=i}, -EIO, 0);
 	}
+	check((struct sim){.rate=576}, -ERANGE, 0);
+	check((struct sim){.ring=3072}, -ERANGE, 0);
+	check((struct sim){.rate=2304}, -ERANGE, 0);
+	check((struct sim){.step=1999}, 0, 0);
 	check((struct sim){.backwards=1}, -ERANGE, 0);
 	check((struct sim){.invalid=1}, -ERANGE, 0);
 	check((struct sim){.skip=1}, -ERANGE, 0);
@@ -72,5 +78,5 @@ int main(void)
 	check((struct sim){.bad_clear=1,.unsafe=1}, -EPERM, -EIO);
 	check((struct sim){.rewind=1}, 0, -ETIMEDOUT);
 	check((struct sim){.no_drain=1}, 0, -ETIMEDOUT);
-	puts("PASS byte cursor, wrap, rate, safety, deadline, stop and quarantine");
+	puts("PASS I2S64 byte cursor, wrap, rate, safety, deadline, stop and quarantine");
 }
