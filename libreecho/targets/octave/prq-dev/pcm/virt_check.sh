@@ -8,7 +8,7 @@ grep -qx 'CONFIG_INITRAMFS_SOURCE=""' out/.config
 test ! -e octave.dtb && test ! -e src/.git || exit 1
 mkdir -p src/sound/{octtest,mic}
 cp "$here/../hdmio/"{silent-ring.h,contract.h,cutoff.h,virt-cutoff.c} src/sound/octtest/
-cp "$here"/{octave_pcm.h,octave_pcm.c,virt_fixture.c} src/sound/octtest/
+cp "$here"/{tone.h,octave_pcm.h,octave_pcm.c,virt_fixture.c} src/sound/octtest/
 cp "$here/../mic/octave_v209.h" src/sound/mic/
 printf 'obj-y := octave_pcm.o virt_fixture.o virt-cutoff.o\n' > src/sound/octtest/Makefile
 grep -qxF 'obj-y += octtest/' src/sound/Makefile || printf '\nobj-y += octtest/\n' >> src/sound/Makefile
@@ -39,7 +39,9 @@ with log.open('wb') as f:
     finally:
         if proc.poll() is None: proc.terminate()
         proc.wait(timeout=5)
-print('\n'.join(text.splitlines()[-8:]))
+print('\n'.join(text.splitlines()[-12:]))
+if any(text.count(f'verified tone slot {s}') != 1 for s in range(1,5)):
+    sys.exit('tone verification failed')
 if text.count('OCTAVE cutoff PASS:') != 1 or 'OCTAVE coherent ring PASS: 3072 bytes pinned' not in text or 'PASS OCTAVE duplex virtual only' not in text or text.count('verified 2560 ordered frames')!=2 or any(k in text for k in ('WARNING: CPU','Oops:','Kernel panic','FAIL line')):
     sys.exit('duplex test failed')
 PY

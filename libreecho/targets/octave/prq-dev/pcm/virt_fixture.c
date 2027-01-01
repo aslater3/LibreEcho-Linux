@@ -10,7 +10,7 @@ static struct oct_pcm test;
 static struct delayed_work task;
 static unsigned long active;
 static unsigned int period;
-static u8 output[1536], packet[OCT_PACKET];
+static u8 output[3072], packet[OCT_PACKET];
 
 static void tick(struct work_struct *unused)
 {
@@ -33,7 +33,7 @@ static void tick(struct work_struct *unused)
 		for (unsigned int j = 0; j < 9; ++j) {
 			row[3*j] = j;
 			if (j < 6)
-				memcpy(row + 3*j + 1, output + i*12 + 2*j, 2);
+				memcpy(row + 3*j + 1, output + i*24 + 4*j, 2);
 			else {
 				row[3*j + 1] = i;
 				row[3*j + 2] = period;
@@ -112,6 +112,56 @@ out:
 	return rc;
 }
 
+#include "tone.h"
+static struct oct_pcm speaker;
+static struct delayed_work sink;
+static unsigned int block, slot;
+static bool playing;
+
+static void consume(struct work_struct *unused)
+{
+	static int words[128][6];
+
+	if (!READ_ONCE(playing) || oct_pcm_output(&speaker, words, sizeof(words)))
+		return;
+	if (!block)
+		for (unsigned int j = 1; j <= 4; j++)
+			if (words[1][j])
+				slot = j;
+	if (!slot)
+		return;
+	for (unsigned int i = 0; i < 128; i++)
+		for (unsigned int j = 0; j < 6; j++)
+			if (words[i][j] != tone_word(slot, block * 128 + i, j)) {
+				pr_err("bad tone payload\n");
+				return;
+			}
+	if (++block == TONE_FRAMES / 128)
+		pr_info("verified tone slot %u\n", slot);
+	else if (READ_ONCE(playing))
+		schedule_delayed_work(&sink, 1);
+}
+static int prime(void *ctx, int dir)
+{
+	block = slot = 0;
+	return 0;
+}
+static int run(void *ctx, int dir, bool on)
+{
+	WRITE_ONCE(playing, on);
+	if (on)
+		schedule_delayed_work(&sink, 1);
+	return 0;
+}
+static int fence(void *ctx, int dir)
+{
+	cancel_delayed_work_sync(&sink);
+	return 0;
+}
+static const struct oct_pcm_ops speaker_ops = {
+	.prepare = prime, .trigger = run, .sync_stop = fence, .ready = ready,
+};
+
 static int __init fixture_init(void)
 {
 	struct snd_card *card;
@@ -135,7 +185,10 @@ static int __init fixture_init(void)
 	strscpy(card->driver, "OctaveTest");
 	strscpy(card->shortname, "OCTAVE virtual test only");
 	strscpy(card->longname, "OCTAVE virtual test only");
+	INIT_DELAYED_WORK(&sink, consume);
 	rc = oct_pcm_new(card, &test, NULL, &fixture_ops, 0);
+	if (!rc)
+		rc = oct_playback_new(card, &speaker, NULL, &speaker_ops, 1);
 	if (!rc)
 		rc = snd_card_register(card);
 	if (rc) {

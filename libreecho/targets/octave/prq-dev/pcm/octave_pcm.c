@@ -4,7 +4,7 @@
 #include "../mic/octave_v209.h"
 
 #define OUT_FRAMES 128U
-#define OUT_BYTES (OUT_FRAMES * 6 * 2)
+#define OUT_BYTES (OUT_FRAMES * 6 * 4)
 #define IN_PERIOD (160U * OCT_STRIDE)
 #define PLAY SNDRV_PCM_STREAM_PLAYBACK
 #define REC SNDRV_PCM_STREAM_CAPTURE
@@ -17,7 +17,7 @@ static int oct_open(struct snd_pcm_substream *s)
 
 	r->hw = (struct snd_pcm_hardware) {
 		.info = SNDRV_PCM_INFO_INTERLEAVED | SNDRV_PCM_INFO_BLOCK_TRANSFER,
-		.formats = rec ? SNDRV_PCM_FMTBIT_S24_3LE : SNDRV_PCM_FMTBIT_S16_LE,
+		.formats = rec ? SNDRV_PCM_FMTBIT_S24_3LE : SNDRV_PCM_FMTBIT_S32_LE,
 		.rates = rec ? SNDRV_PCM_RATE_16000 : SNDRV_PCM_RATE_48000,
 		.rate_min = rec ? 16000 : 48000, .rate_max = rec ? 16000 : 48000,
 		.channels_min = rec ? 9 : 6, .channels_max = rec ? 9 : 6,
@@ -85,23 +85,36 @@ static const struct snd_pcm_ops pcm_ops = {
 	.trigger = oct_trigger, .pointer = oct_pointer, .sync_stop = oct_sync,
 };
 
-int oct_pcm_new(struct snd_card *card, struct oct_pcm *o, void *ctx,
-		const struct oct_pcm_ops *ops, unsigned int device)
+static int new_pcm(struct snd_card *card, struct oct_pcm *o, void *ctx,
+		const struct oct_pcm_ops *ops, unsigned int device, bool capture)
 {
 	int rc;
 
 	if (!o || !ops || !ops->prepare || !ops->trigger || !ops->sync_stop || !ops->ready)
 		return -EINVAL;
 	*o = (struct oct_pcm){ .ctx = ctx, .ops = ops };
-	rc = snd_pcm_new(card, "OCTAVE", device, 1, 1, &o->pcm);
+	rc = snd_pcm_new(card, "OCTAVE", device, 1, capture, &o->pcm);
 	if (rc < 0)
 		return rc;
 	o->pcm->private_data = o;
-	strscpy(o->pcm->name, "OCTAVE HDMIO and v209");
+	strscpy(o->pcm->name, capture ? "OCTAVE HDMIO and v209" : "OCTAVE HDMIO");
 	snd_pcm_set_ops(o->pcm, PLAY, &pcm_ops);
-	snd_pcm_set_ops(o->pcm, REC, &pcm_ops);
+	if (capture)
+		snd_pcm_set_ops(o->pcm, REC, &pcm_ops);
 	return snd_pcm_set_managed_buffer_all(o->pcm, SNDRV_DMA_TYPE_VMALLOC,
 					      NULL, 0, IN_PERIOD * 32);
+}
+
+int oct_playback_new(struct snd_card *card, struct oct_pcm *o, void *ctx,
+                     const struct oct_pcm_ops *ops, unsigned int device)
+{
+	return new_pcm(card, o, ctx, ops, device, false);
+}
+
+int oct_pcm_new(struct snd_card *card, struct oct_pcm *o, void *ctx,
+                const struct oct_pcm_ops *ops, unsigned int device)
+{
+	return new_pcm(card, o, ctx, ops, device, true);
 }
 
 /* Only worker-owned copies cross the hardware boundary. The ALSA cursor
@@ -131,10 +144,16 @@ static int transfer(struct oct_pcm *o, int dir, u8 *out, const u8 *in, unsigned 
 	} else {
 		if (snd_pcm_playback_hw_avail(r) < (snd_pcm_sframes_t)frames)
 			goto unlock;
-		memcpy(out, r->dma_area + pos * 12, OUT_BYTES);
-		for (unsigned int i = 10; i < OUT_BYTES; i += 12)
-			if (out[i] || out[i + 1])
+		memcpy(out, r->dma_area + pos * 24, OUT_BYTES);
+		for (unsigned int i = 20; i < OUT_BYTES; i += 24)
+			if (out[i] || out[i + 1] || out[i + 2] || out[i + 3])
 				goto unlock;
+		/* Playback-only bring-up: disconnected woofer, reject rather
+		 * than silently dropping a misrouted channel. */
+		if (!o->pcm->streams[REC].substream_count)
+			for (unsigned int i = 0; i < OUT_BYTES; i += 24)
+				if (out[i] || out[i + 1] || out[i + 2] || out[i + 3])
+					goto unlock;
 	}
 	o->pos[dir] = (pos + frames) % r->buffer_size;
 	snd_pcm_period_elapsed_under_stream_lock(s);

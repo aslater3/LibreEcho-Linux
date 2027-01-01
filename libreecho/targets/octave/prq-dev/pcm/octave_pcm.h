@@ -24,9 +24,11 @@ struct oct_pcm {
 	unsigned int pending;
 	u8 tail[160 * 27];
 };
+int oct_playback_new(struct snd_card *card, struct oct_pcm *o, void *ctx,
+		     const struct oct_pcm_ops *ops, unsigned int device);
 int oct_pcm_new(struct snd_card *card, struct oct_pcm *o, void *ctx,
 		const struct oct_pcm_ops *ops, unsigned int device);
-/* Worker context only. Caller owns a separate 1536-byte output period;
+/* Worker context only. Caller owns a separate 3072-byte output period;
  * never submit it on error. Capture accepts a complete SPI transaction. */
 int oct_pcm_output(struct oct_pcm *o, void *period, size_t bytes);
 int oct_pcm_input(struct oct_pcm *o, const u8 *packet, size_t bytes);

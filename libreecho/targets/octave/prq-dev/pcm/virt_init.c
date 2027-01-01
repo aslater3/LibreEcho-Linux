@@ -20,7 +20,7 @@ static void exact(struct snd_pcm_hw_params *p, int n, unsigned val)
 static void setup(int fd, int rec, int wrong)
 {
     struct snd_pcm_hw_params p={0};
-    unsigned fmt = rec ? SNDRV_PCM_FORMAT_S24_3LE : SNDRV_PCM_FORMAT_S16_LE;
+    unsigned fmt = rec ? SNDRV_PCM_FORMAT_S24_3LE : SNDRV_PCM_FORMAT_S32_LE;
     p.rmask=UINT_MAX;
     p.masks[SNDRV_PCM_HW_PARAM_ACCESS].bits[0]=1U<<SNDRV_PCM_ACCESS_RW_INTERLEAVED;
     p.masks[SNDRV_PCM_HW_PARAM_FORMAT].bits[fmt/32]=1U<<(fmt%32);
@@ -38,7 +38,7 @@ static void setup(int fd, int rec, int wrong)
 static void bad_stream(int overrun)
 {
     int play=open("/dev/snd/pcmC0D0p",O_RDWR),cap=open("/dev/snd/pcmC0D0c",O_RDWR);
-    static uint16_t bad[256][6];
+    static uint32_t bad[256][6];
     struct snd_pcm_status st={0};
     CHECK(play>=0 && cap>=0);
     setup(play,0,0); setup(cap,1,0);
@@ -63,7 +63,7 @@ static void trial(int round)
     int play=open("/dev/snd/pcmC0D0p",O_RDWR),cap=open("/dev/snd/pcmC0D0c",O_RDWR);
     CHECK(play>=0 && cap>=0);
     setup(play,0,1); setup(cap,1,1); setup(play,0,0); setup(cap,1,0);
-    static uint16_t tx[24*128][6];
+    static uint32_t tx[24*128][6];
     for(unsigned i=0;i<24*128;i++) for(unsigned j=0;j<5;j++)
         tx[i][j]=(uint16_t)(round*1301 + i*7919 + j*31);
     CHECK(write(play,tx,sizeof(tx))==sizeof(tx));
@@ -83,6 +83,38 @@ static void trial(int round)
     CHECK(!close(play) && !close(cap));
     printf("round %d verified 2560 ordered frames\n",round);
 }
+#include "tone.h"
+static void forbidden(unsigned lane)
+{
+    static uint32_t data[256][6];
+    struct snd_pcm_status st={0};
+    int fd=open("/dev/snd/pcmC0D1p",O_RDWR);
+    CHECK(fd>=0);
+    setup(fd,0,0);
+    memset(data,0,sizeof(data));
+    data[127][lane]=0x80000000U;
+    CHECK(write(fd,data,sizeof(data))==sizeof(data));
+    for(unsigned n=0;n<100;n++) {
+        CHECK(!ioctl(fd,SNDRV_PCM_IOCTL_STATUS,&st));
+        if(st.state==SNDRV_PCM_STATE_XRUN) break;
+        usleep(5000);
+    }
+    CHECK(st.state==SNDRV_PCM_STATE_XRUN && !st.hw_ptr);
+    CHECK(!close(fd));
+    printf("blocked slot %u before advancement\n",lane);
+}
+static void tone(unsigned slot)
+{
+    static int32_t data[TONE_FRAMES][6];
+    int fd=open("/dev/snd/pcmC0D1p",O_RDWR);
+    CHECK(fd>=0);
+    setup(fd,0,0);
+    for(unsigned i=0;i<TONE_FRAMES;i++) for(unsigned j=0;j<6;j++)
+        data[i][j]=tone_word(slot,i,j);
+    CHECK(write(fd,data,sizeof(data))==sizeof(data));
+    CHECK(!ioctl(fd,SNDRV_PCM_IOCTL_DRAIN));
+    CHECK(!close(fd));
+}
 int main(void)
 {
     struct utsname u;
@@ -94,6 +126,9 @@ int main(void)
     CHECK(fd>=0 && !ioctl(fd,SNDRV_CTL_IOCTL_CARD_INFO,&info));
     CHECK(!strcmp((char *)info.driver,"OctaveTest"));
     close(fd);
+    CHECK(open("/dev/snd/pcmC0D1c",O_RDONLY)<0 && errno==ENOENT);
+    forbidden(0); forbidden(5);
+    for(unsigned slot=1;slot<=4;slot++) tone(slot);
     trial(1); bad_stream(0); bad_stream(1); trial(2);
     puts("PASS OCTAVE duplex virtual only");
     for(;;) pause();
