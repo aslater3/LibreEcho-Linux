@@ -42,6 +42,9 @@ with tempfile.TemporaryDirectory(prefix='.check-', dir=here) as tmp:
     run(['gcc', '-std=c11', '-Wall', '-Wextra', '-Werror', '-fsanitize=address,undefined',
          '-fno-sanitize-recover=all', '-o', tmp / 'i2s64-test', here / 'test-i2s64.c'])
     run([tmp / 'i2s64-test'])
+    run(['gcc', '-std=c11', '-Wall', '-Wextra', '-Werror', '-fsanitize=address,undefined',
+         '-fno-sanitize-recover=all', '-o', tmp / 'wide-test', here / 'test-wide.c'])
+    run([tmp / 'wide-test'])
     # Reuse the real generated kernel command, relocating every output and
     # replacing only source/object identity. Never invoke make in shared trees.
     record = out / 'certs/.system_keyring.o.cmd'

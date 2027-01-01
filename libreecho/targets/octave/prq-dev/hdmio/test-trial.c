@@ -61,14 +61,21 @@ static unsigned long clk_get_rate(struct clk *c)
 	if (c == &a2) return 196608000;
 	if (c == &sel) return rate;
 	assert(c == &m || c == &b);
-	return rate / (half ? 16 : 8) / (c == &b ? 8 : 1);
+	return rate / (half ? 16 : 8) / (c == &b ? ((top.div >> 8) & 255U) + 1 : 1);
 }
 static long clk_round_rate(struct clk *c, unsigned long v)
 {
-	assert(c == &m && v == 11289600); return bad_round ? 0 : v;
+	assert((c == &b && v == 3072000) || (c == &m && v == 11289600)); return bad_round ? 0 : v;
 }
 static int clk_set_rate(struct clk *c, unsigned long rate)
 {
+	if (c == &b) {
+		assert(second && half && (top.mux & 0x30) == 0x30);
+		assert(rate == 3072000 || rate == 1536000);
+		if (++writes != skip)
+			top.div = (top.div & ~0xff00U) | (rate == 3072000 ? 0x300 : 0x700);
+		return fail == writes ? -EIO : 0;
+	}
 	assert(c == &m && !second && (top.mux & 0x30) == 0x30);
 	assert(rate == (writes ? 22579200 : 11289600));
 	if (++writes != skip) {
@@ -141,4 +148,5 @@ int main(void)
 	reset(); top.mux |= 1U<<16; check(-ERANGE,0);
 	reset(); bad_round=1; check(-ERANGE,0);
 	puts("PASS gated trial: exact rates, gate refusal, partial writes, raw reads, rollback failures");
+	return 0;
 }
