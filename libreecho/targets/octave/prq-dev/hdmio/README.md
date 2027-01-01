@@ -73,6 +73,22 @@ On any error stop; `-EUCLEAN` means restoration or safety is not confirmed.
 Do not retry. Preserve logs and use the reviewed rollback if required.
 `test-trial.c` injects failures in the transaction, not the physical gates.
 
+## Independent worker cutoff (ARM64 virt only)
+
+`cutoff.h` arms an absolute 20 ms hard hrtimer before the serialized
+start edge. `virt-cutoff.c` exercises the real timer with a simulated
+register in `../pcm/virt_check.sh`. No physical enable callback is supplied.
+A failed foreground disable leaves the timer armed, and neither a later
+successful clear nor an expired timer authorizes resource release. Keep the
+callback context, mapping, clocks and ring pinned. The timer covers a stalled
+worker, **not** a hung MMIO access, masked interrupts or a stopped CPU.
+Lateness in the guest is diagnostic, not a board timing guarantee.
+
+The MT8167 HDMI DAI stop path clears bit 0 at 0x370. That is not a documented
+outstanding-read fence. Do not substitute a readback, stationary cursor,
+period IRQ, delay or undocumented MEMIF monitor bit for transfer completion.
+The physical entry remains blocked until an independent drain is established.
+
 ## Stop transaction (unlinked, no hardware provider)
 
 `shutdown.c` models only the HDMIO memory-interface stop. With exclusive
