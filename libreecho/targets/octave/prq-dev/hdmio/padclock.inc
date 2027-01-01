@@ -26,7 +26,7 @@ static int oct_pad_config(struct mtk_pinctrl *p, unsigned int *ies)
 	return 0;
 }
 
-int octave_sample_pads(struct device *dev, struct oct_pad_stats *s)
+int octave_sample_pads(struct device *dev, struct oct_pad_stats *s, bool quiet)
 {
 	struct mtk_pinctrl *p;
 	unsigned long long before;
@@ -39,7 +39,7 @@ int octave_sample_pads(struct device *dev, struct oct_pad_stats *s)
 	if (!p || !p->devdata || p->devdata->npins != 125 || !p->regmap1 ||
 	    mtk_get_port(p, 72) + p->devdata->din_offset != 0x240)
 		return -ENODEV;
-	*s = (struct oct_pad_stats){};
+	*s = (struct oct_pad_stats){ .quiet = quiet };
 	rc = oct_pad_config(p, &s->ies);
 	if (rc || !(s->ies & OCT_LR))
 		return rc ? rc : -ENODATA;

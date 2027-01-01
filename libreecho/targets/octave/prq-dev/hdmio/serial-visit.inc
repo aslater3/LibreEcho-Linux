@@ -14,7 +14,7 @@ static int serial_pulse(struct oct_mmio *io)
 
 	rc = oct_cutoff_begin(&serial_timer, io, serial_edge, serial_off);
 	if (!rc)
-		rc = octave_sample_pads(serial_pins, &serial_stats);
+		rc = octave_sample_pads(serial_pins, &serial_stats, false);
 	stop = oct_cutoff_finish(&serial_timer);
 	/* No pending timer may outlive the MMIO mapping. Join the hard
 	 * fallback before releasing ownership even if foreground clear failed. */
@@ -54,11 +54,12 @@ static int wide_visit(struct oct_trial *t, void *ctx)
 		goto unlock;
 	serial_pins = pins;
 	/* A quiet preflight checks IES and mux without driving anything. */
-	rc = octave_sample_pads(pins, &serial_stats);
-	if (rc != -ETIMEDOUT || serial_stats.edges || !serial_stats.reads) {
-		rc = rc ? rc : -EBUSY;
+	rc = octave_sample_pads(pins, &serial_stats, true);
+	dev_info(&owner->dev, "quiet rc=%d reads=%u gaps=%u rejected_ns=%llu longest_ns=%u\n",
+		 rc, serial_stats.reads, serial_stats.gaps, serial_stats.rejected_ns,
+		 serial_stats.longest_ns);
+	if (rc)
 		goto unlock;
-	}
 	rc = clk_prepare_enable(t->b);
 	if (rc)
 		goto unlock;
@@ -84,9 +85,10 @@ unlock:
 	device_unlock(pins);
 put:
 	put_device(pins);
-	dev_info(&owner->dev, "serial-only rc=%d armed=%u ies=%03x reads=%u changes=%03x edges=%u span_ns=%llu max_gap_ns=%u expired=%u\n",
+	dev_info(&owner->dev, "serial-only rc=%d armed=%u ies=%03x reads=%u changes=%03x edges=%u span_ns=%llu max_gap_ns=%u gaps=%u rejected_ns=%llu longest_ns=%u expired=%u\n",
 		 rc, serial_timer.used, serial_stats.ies, serial_stats.reads,
 		 serial_stats.changes, serial_stats.edges, serial_stats.last_edge - serial_stats.first_edge,
-		 serial_stats.max_gap_ns, serial_timer.expired);
+		 serial_stats.max_gap_ns, serial_stats.gaps, serial_stats.rejected_ns,
+		 serial_stats.longest_ns, serial_timer.expired);
 	return rc;
 }

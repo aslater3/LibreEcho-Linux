@@ -108,6 +108,17 @@ outstanding-read fence. Do not substitute a readback, stationary cursor,
 period IRQ, delay or undocumented MEMIF monitor bit for transfer completion.
 The physical entry remains blocked until an independent drain is established.
 
+## PADCLK2 sampling change
+
+Same one-shot request as PADCLK1; verify the full image digest before use.
+A gap above 4000 ns discards the affected window, never the absolute 2 ms
+budget or 32768-read limit. Quiet preflight requires at least one continuous
+millisecond and rejects any observed LR change, even across a gap. Active
+sampling requires 97 consecutive edges in one window. Wrong cadence fails
+immediately. `rejected_ns` records the largest discarded interval separately
+from `max_gap_ns`. Quiet and active logs are separate. The serializer is
+never restarted to collect a new window. The 20 ms cutoff is unchanged.
+
 ## PADCLK1 one-shot (not an ALSA endpoint)
 
 `stage_serial.py` targets an unpackaged private copy of WIDE1. It replaces
