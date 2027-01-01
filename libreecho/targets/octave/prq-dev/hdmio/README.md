@@ -108,6 +108,24 @@ outstanding-read fence. Do not substitute a readback, stationary cursor,
 period IRQ, delay or undocumented MEMIF monitor bit for transfer completion.
 The physical entry remains blocked until an independent drain is established.
 
+## Local LRCK observation (not linked on WIDE1)
+
+In a separate PRQ kernel tree, place `padclock.h` and `padclock.inc` beside
+`pinctrl-mtk-common.c` and include `padclock.inc` immediately before the
+`octave_audio_mux_show` definition. No automatic trigger or userspace entry.
+A future board owner must hold the bound pinctrl device stable, the audio mux
+and codec locks, and an independent cutoff throughout the call. Check the
+caller return code before interpreting any counters. No IES or pin writes.
+
+GPIO 72 is LRCK. MT8167 GPIO DIN 0x240 also contains the other five audio
+pins. The sampler checks their mux and input enables before and after, and
+only counts activity on enabled inputs. The 97 LRCK edges span 48 periods.
+A successful result is *consistent with* nominal frame cadence, not proof of
+wire timing. Aliasing remains possible. Do not infer BCLK/MCLK frequency,
+SDIN values or DAC reception from the changes mask. Disabled input (-ENODATA),
+flat DIN, scheduler gaps or wrong cadence need an external measurement, not
+pad reconfiguration. The time limit bounds polling, not a hung register read.
+
 ## Passive I2S64 wire check (no board control)
 
 `python3 -B wire_capture.py --hz 24000000 trace.bin` accepts a continuous
