@@ -108,6 +108,25 @@ outstanding-read fence. Do not substitute a readback, stationary cursor,
 period IRQ, delay or undocumented MEMIF monitor bit for transfer completion.
 The physical entry remains blocked until an independent drain is established.
 
+## Passive I2S64 wire check (no board control)
+
+`python3 -B wire_capture.py --hz 24000000 trace.bin` accepts a continuous
+8-bit logic capture, one byte per sample, optionally with sigrok-cli 0.7.2's
+META samplerate line. Supply the actual sample rate, at least 24 MS/s.
+Use a stable interval of at least 256 complete frames, not start/stop edges.
+Route D0 to CX_SCLK, D1 to CX_LRCK and D2..4 to CX_SDIN1..3 in order
+(CS42526 DS585F3 pins 2, 3, 1, 64, 63). Prefer accessible test points;
+never infer the PCB nets solely from the SoC mux (BCK 73, LRCK 72,
+DO1..3 71/70/69). Verify voltage compatibility and connect with power off.
+OMCK needs a separate faster measurement; 24 MS/s is insufficient for it.
+
+Results are SDIN1 L/R, SDIN2 L/R, SDIN3 L/R, not confirmed driver labels.
+Decode on rising SCLK with one bit of I2S delay. Crossing frequency is an
+estimate for steady periodic signals, not a spectral purity test. A zero
+or absent estimate does not authorize unmute. This checks digital payload,
+not setup/hold margins, DMA retirement, analog gain or acoustic output.
+`python3 -B test_wire_capture.py` uses synthetic traces only.
+
 ## I2S64 progress and drain qualification
 
 `watch.c` shares the 6144-byte modulus and 24-byte frame with `i2s64.c`.
