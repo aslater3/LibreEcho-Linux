@@ -39,6 +39,9 @@ with tempfile.TemporaryDirectory(prefix='.check-', dir=here) as tmp:
     run(['gcc', '-std=c11', '-Wall', '-Wextra', '-Werror', '-fsanitize=address,undefined',
          '-fno-sanitize-recover=all', '-o', tmp / 'route-test', here / 'test-route.c'])
     run([tmp / 'route-test'])
+    run(['gcc', '-std=c11', '-Wall', '-Wextra', '-Werror', '-fsanitize=address,undefined',
+         '-fno-sanitize-recover=all', '-o', tmp / 'i2s64-test', here / 'test-i2s64.c'])
+    run([tmp / 'i2s64-test'])
     # Reuse the real generated kernel command, relocating every output and
     # replacing only source/object identity. Never invoke make in shared trees.
     record = out / 'certs/.system_keyring.o.cmd'
@@ -64,6 +67,7 @@ with tempfile.TemporaryDirectory(prefix='.check-', dir=here) as tmp:
     run(clean, cwd=out, env=env)
     run(clean[:-2] + [str(tmp / 'shutdown.o'), str(here / 'shutdown.c')], cwd=out, env=env)
     run(clean[:-2] + [str(tmp / 'watch.o'), str(here / 'watch.c')], cwd=out, env=env)
+    run(clean[:-2] + [str(tmp / 'i2s64.o'), str(here / 'i2s64.c')], cwd=out, env=env)
     audit = tmp / 'clock-audit.o'
     builtin = [arg for arg in clean[:-2] if arg != '-DMODULE']
     run(builtin + [str(audit), str(here / 'clock-audit.c')], cwd=out, env=env)

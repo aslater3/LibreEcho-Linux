@@ -1,5 +1,24 @@
 # OCTAVE PRQ HDMIO diagnostic — DISABLED / OFFLINE ONLY
 
+## Wire compatibility supersedes the S16 lab fixtures
+
+The previous 32-Fs clock and inactive S16 register trials are **not** a
+CS42526 I²S playback profile. Cirrus [DS585F3](https://statics.cirrus.com/pubs/proDatasheet/CS42526_F3.pdf)
+Table 3 lists several ratios, but Figure 10 restricts single-speed I²S slave
+to 48/64/128 Fs. Figure 11 permits 32 Fs for 16-bit left-justified data.
+Do not silently change the interface mode. Sections 6.5–6.7 also distinguish
+reset defaults from the intended external OMCK clock source.
+
+`i2s64.c` is a passive preflight for one proposed mode-1 tuple. At 48 kHz
+use 12.288 MHz OMCK, 3.072 MHz BCLK and two 32-bit slots per lane. The
+MT8167 HDMI hw_params S32_LE format selector is 3, not S24_LE selector 1.
+The silent 256-frame ring needs 6144 bytes. Do not reuse the old 3072-byte
+allocator, cursor modulus, rate model, or DIV4B /8 path with this profile.
+The existing activation refusal remains in force. Run `check.py` and
+`stock_route.py` separately. The stock trace supplies width and format; it
+does not establish a negotiated stock format or prove wiring, clock presence,
+codec lock, DMA drain or audibility. No new hardware write is enabled here.
+
 ## Delivered state
 
 This is a quarantined kernel diagnostic entry point and tested software contract,

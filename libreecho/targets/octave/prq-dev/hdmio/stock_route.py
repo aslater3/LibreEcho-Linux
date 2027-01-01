@@ -72,4 +72,13 @@ if __name__ == '__main__':
         for cmd in (0, 5):
             require(trace(image, mode, 16, 1, cmd) == [(0x370, 1, 0)], 'stop/suspend')
         print('mode', mode, 'slot sources', [(route >> (3*i)) & 7 for i in range(8)])
+    # Use the actual emulated 32-bit prepare and trigger values, not the
+    # S16 route trial. This is a requested tuple, not a physical measurement.
+    wide = trace(image, 1, 32, 1)
+    start = trace(image, 1, 32, 1, 1)
+    require(wide[0] == ('clock', 12288000, 3072000) and
+            wide[1] == (0x548, 0xfffffffe, 0x1f00221c) and
+            start == [(0x390, 0xffffffff, 0xfac688), (0x370, 1, 1)],
+            'I2S64 stock path')
+    print('PASS stock I2S64 mode 1:', wide[0], hex(wide[1][2]), hex(start[0][2]))
     print('PASS stock prepare, start/resume, stop/suspend. Mock clocks and registers only.')
