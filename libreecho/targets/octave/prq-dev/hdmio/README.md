@@ -108,6 +108,24 @@ outstanding-read fence. Do not substitute a readback, stationary cursor,
 period IRQ, delay or undocumented MEMIF monitor bit for transfer completion.
 The physical entry remains blocked until an independent drain is established.
 
+## SGEN1: muted data activity, no PCM transport
+
+`stage_sgen.py` takes an unpackaged PADCLK2 copy. The one-shot
+`sample-muted-sgen` replaces `sample-muted-lrck`. In one serializer pulse,
+require clock activity without data, sample the internal source and then
+require the return to idle data with clocks still running. The comparator is
+[mt8167_afe_tdm_out_sgen_put](https://github.com/SmileTabLabo/TAB-A05-SA_Source/blob/master/kernel-4.14/sound/soc/mediatek/mt8167/mt8167-afe-controls.c#L549-L566).
+Save and restore the original disabled value instead of assuming a reset word.
+Keep the DAC powered down and amplifier off. This generator has no verified
+pitch, level, driver mapping or subwoofer exclusion; never unmute it.
+
+The three phase records show DO1/2/3 **sampled changes**, not decoded bits.
+Require 97 consecutive LRCK edges in each phase, at least eight sampled changes
+per line in phase 1 and none in phases 0 or 2. Missing transitions do not prove
+an electrical fault. An incomplete run, expiry or failed restore is not a pass.
+`-EUCLEAN` may leave clocks pinned and codec reset asserted. Do not retry.
+No stimulus is sourced from ALSA or DMA, and the DMA drain gate is unchanged.
+
 ## PADCLK2 sampling change
 
 Same one-shot request as PADCLK1; verify the full image digest before use.

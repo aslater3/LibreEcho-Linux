@@ -42,6 +42,9 @@ with tempfile.TemporaryDirectory(prefix='.check-', dir=here) as tmp:
     run(['gcc', '-Wall', '-Wextra', '-Werror', '-fsanitize=undefined',
          '-fno-sanitize-recover=all', '-o', tmp / 'serial-test', here / 'test-serial.c'])
     run([tmp / 'serial-test'])
+    run(['gcc', '-Wall', '-Wextra', '-Werror', '-fsanitize=undefined',
+         '-fno-sanitize-recover=all', '-o', tmp / 'sgen-test', here / 'test-sgen.c'])
+    run(['timeout', '5', tmp / 'sgen-test'])
     run(['gcc', '-std=c11', '-Wall', '-Wextra', '-Werror', '-fsanitize=address,undefined',
          '-fno-sanitize-recover=all', '-o', tmp / 'route-test', here / 'test-route.c'])
     run([tmp / 'route-test'])

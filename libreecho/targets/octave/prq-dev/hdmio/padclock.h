@@ -7,7 +7,7 @@
 struct oct_pad_stats {
 	unsigned long long start, last, finish, first_edge, last_edge;
 	unsigned int reads, changes, edges, previous, max_gap_ns, ies;
-	unsigned int quiet, gaps, window_reads, longest_ns;
+	unsigned int quiet, gaps, window_reads, longest_ns, transitions[3];
 	unsigned long long window_start, rejected_ns;
 };
 
@@ -38,6 +38,7 @@ static inline int oct_pad_feed(struct oct_pad_stats *s, unsigned int din,
 		s->previous = din;
 		s->window_reads = s->edges = s->changes = 0;
 		s->first_edge = s->last_edge = 0;
+		s->transitions[0] = s->transitions[1] = s->transitions[2] = 0;
 	}
 	/* Quiet success requires an uninterrupted millisecond in the fixed
 	 * observation budget. No post-deadline sample counts as evidence. */
@@ -55,6 +56,10 @@ static inline int oct_pad_feed(struct oct_pad_stats *s, unsigned int din,
 	s->previous = din;
 	s->window_reads++;
 	s->changes |= changed;
+	/* DO1..3 are 71, 70, 69. Counts are sampled changes, not bit rates. */
+	s->transitions[0] += (changed >> 7) & 1;
+	s->transitions[1] += (changed >> 6) & 1;
+	s->transitions[2] += (changed >> 5) & 1;
 	if (!(changed & OCT_LR))
 		return 0;
 	if (!s->edges)
