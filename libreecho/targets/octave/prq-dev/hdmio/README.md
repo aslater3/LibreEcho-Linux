@@ -108,6 +108,18 @@ outstanding-read fence. Do not substitute a readback, stationary cursor,
 period IRQ, delay or undocumented MEMIF monitor bit for transfer completion.
 The physical entry remains blocked until an independent drain is established.
 
+## PADCLK1 one-shot (not an ALSA endpoint)
+
+`stage_serial.py` targets an unpackaged private copy of WIDE1. It replaces
+`check-gated-i2s64` with `sample-muted-lrck`, never an automatic boot action.
+It leaves the DAC in global power-down, does not submit a buffer, and never
+starts AFE_ON, the memory interface, sine generator or IRQ5. Only after an
+idle input check does it enable output clocks and pulse the serializer under
+the hard timer. Read `armed`, `ies`, `edges`, `span_ns`, `max_gap_ns`,
+`expired` **and** the final return and guard. `armed=0` is not evidence
+of an absent output clock. Do not retry on failure. `-EUCLEAN` can leave
+resources pinned; keep the codec in reset and stop for recovery review.
+
 ## Local LRCK observation (not linked on WIDE1)
 
 In a separate PRQ kernel tree, place `padclock.h` and `padclock.inc` beside

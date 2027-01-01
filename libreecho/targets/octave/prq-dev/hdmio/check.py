@@ -39,6 +39,9 @@ with tempfile.TemporaryDirectory(prefix='.check-', dir=here) as tmp:
     run(['gcc', '-Wall', '-Wextra', '-Werror', '-fsanitize=undefined',
          '-fno-sanitize-recover=all', '-o', tmp / 'pad-test', here / 'test-padclock.c'])
     run([tmp / 'pad-test'])
+    run(['gcc', '-Wall', '-Wextra', '-Werror', '-fsanitize=undefined',
+         '-fno-sanitize-recover=all', '-o', tmp / 'serial-test', here / 'test-serial.c'])
+    run([tmp / 'serial-test'])
     run(['gcc', '-std=c11', '-Wall', '-Wextra', '-Werror', '-fsanitize=address,undefined',
          '-fno-sanitize-recover=all', '-o', tmp / 'route-test', here / 'test-route.c'])
     run([tmp / 'route-test'])
